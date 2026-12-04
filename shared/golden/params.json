@@ -1,0 +1,439 @@
+{
+ "about": "Every host parameter in host order (contract.ts § Host parameters, PARAMS; paramSpecs in plugin/src/domain/Params.cpp, whose APVTS layout adds them in this order): its stable id, the name a host shows, its type, and a float's range, default, step and unit, a choice's choices and default index, a bool's default. Never reorder or rename: only append.",
+ "cases": [
+  {
+   "name": "the whole table",
+   "input": {},
+   "expected": [
+    {
+     "id": "mode",
+     "name": "MODE",
+     "type": "choice",
+     "choices": [
+      "SINGLE",
+      "STEP FX"
+     ],
+     "default": 0
+    },
+    {
+     "id": "mix",
+     "name": "MIX",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 1,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "output",
+     "name": "OUTPUT",
+     "type": "float",
+     "min": -24,
+     "max": 12,
+     "default": 0,
+     "step": 0,
+     "unit": "dB"
+    },
+    {
+     "id": "bypass",
+     "name": "BYPASS",
+     "type": "bool",
+     "default": 0
+    },
+    {
+     "id": "pitch.on",
+     "name": "PITCH ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "pitch.amount",
+     "name": "PITCH",
+     "type": "float",
+     "min": -12,
+     "max": 12,
+     "default": 0,
+     "step": 1,
+     "unit": "st"
+    },
+    {
+     "id": "pitch.a",
+     "name": "PITCH FINE",
+     "type": "float",
+     "min": -50,
+     "max": 50,
+     "default": 0,
+     "step": 0,
+     "unit": "ct"
+    },
+    {
+     "id": "pitch.b",
+     "name": "PITCH MIX",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 1,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "drive.on",
+     "name": "DRIVE ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "drive.amount",
+     "name": "DRIVE",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "drive.a",
+     "name": "DRIVE TONE",
+     "type": "float",
+     "min": -1,
+     "max": 1,
+     "default": 0,
+     "step": 0,
+     "unit": "bipolar"
+    },
+    {
+     "id": "drive.b",
+     "name": "DRIVE MIX",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 1,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "crush.on",
+     "name": "CRUSH ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "crush.amount",
+     "name": "CRUSH",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "crush.a",
+     "name": "CRUSH RATE",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0.5,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "crush.b",
+     "name": "CRUSH MIX",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 1,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "filter.on",
+     "name": "FILTER ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "filter.amount",
+     "name": "FILTER",
+     "type": "float",
+     "min": -1,
+     "max": 1,
+     "default": 0,
+     "step": 0,
+     "unit": "bipolar"
+    },
+    {
+     "id": "filter.a",
+     "name": "FILTER RESO",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "filter.b",
+     "name": "FILTER MOTION",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "punch.on",
+     "name": "PUNCH ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "punch.amount",
+     "name": "PUNCH",
+     "type": "float",
+     "min": -1,
+     "max": 1,
+     "default": 0,
+     "step": 0,
+     "unit": "bipolar"
+    },
+    {
+     "id": "punch.a",
+     "name": "PUNCH SPEED",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0.5,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "punch.b",
+     "name": "PUNCH SUSTAIN",
+     "type": "float",
+     "min": -1,
+     "max": 1,
+     "default": 0,
+     "step": 0,
+     "unit": "bipolar"
+    },
+    {
+     "id": "pan.on",
+     "name": "PAN ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "pan.amount",
+     "name": "PAN",
+     "type": "float",
+     "min": -1,
+     "max": 1,
+     "default": 0,
+     "step": 0,
+     "unit": "bipolar"
+    },
+    {
+     "id": "pan.a",
+     "name": "PAN WIDTH",
+     "type": "float",
+     "min": 0,
+     "max": 2,
+     "default": 1,
+     "step": 0,
+     "unit": "x"
+    },
+    {
+     "id": "pan.b",
+     "name": "PAN AUTO",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "verb.on",
+     "name": "VERB ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "verb.amount",
+     "name": "VERB",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "verb.a",
+     "name": "VERB SIZE",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0.72,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "verb.b",
+     "name": "VERB DAMP",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0.45,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "step.repeat.on",
+     "name": "STEP REPEAT ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "step.repeat.option",
+     "name": "STEP REPEAT SLICE",
+     "type": "choice",
+     "choices": [
+      "1/16",
+      "1/32",
+      "1/64"
+     ],
+     "default": 1
+    },
+    {
+     "id": "step.reverse.on",
+     "name": "STEP REVERSE ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "step.tape.on",
+     "name": "STEP TAPE ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "step.tape.option",
+     "name": "STEP TAPE MODE",
+     "type": "choice",
+     "choices": [
+      "STOP",
+      "START"
+     ],
+     "default": 0
+    },
+    {
+     "id": "step.gate.on",
+     "name": "STEP GATE ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "step.gate.amount",
+     "name": "STEP GATE DEPTH",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 1,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "step.filter.on",
+     "name": "STEP FILTER ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "step.filter.amount",
+     "name": "STEP FILTER AMOUNT",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0.6,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "step.filter.option",
+     "name": "STEP FILTER TYPE",
+     "type": "choice",
+     "choices": [
+      "LP",
+      "HP"
+     ],
+     "default": 0
+    },
+    {
+     "id": "step.crush.on",
+     "name": "STEP CRUSH ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "step.crush.amount",
+     "name": "STEP CRUSH AMOUNT",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0.6,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "step.echo.on",
+     "name": "STEP ECHO ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "step.echo.amount",
+     "name": "STEP ECHO FEEDBACK",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0.45,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "step.echo.option",
+     "name": "STEP ECHO TIME",
+     "type": "choice",
+     "choices": [
+      "1/16",
+      "1/8",
+      "3/16"
+     ],
+     "default": 2
+    },
+    {
+     "id": "step.verb.on",
+     "name": "STEP VERB ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "step.verb.amount",
+     "name": "STEP VERB SEND",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0.4,
+     "step": 0,
+     "unit": "%"
+    }
+   ]
+  }
+ ]
+}

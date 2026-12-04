@@ -1,0 +1,41 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Check release version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - name: Build and verify the universal installer
+        run: npm run installer
+      - name: Hash the verified installer
+        working-directory: dist
+        run: shasum -a 256 Dice-FX-*-macOS.pkg > SHA256SUMS.txt
+      - uses: actions/attest@v4
+        with:
+          subject-checksums: dist/SHA256SUMS.txt
+      - name: Open a draft for verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "Dice FX $GITHUB_REF_NAME" --generate-notes dist/*.pkg dist/SHA256SUMS.txt

@@ -1,0 +1,365 @@
+{
+  "about": "The STEP FX dice (contract.ts § STEP, step.dice; diceStepFx in shared/step-fx.ts and in plugin/src/domain/StepFx.cpp): seed, density, the base grid and the role group deal one pattern.",
+  "cases": [
+    {
+      "name": "drums at density 0.5 on the default grid (the vector both tests pinned by hand)",
+      "input": {
+        "seed": 12345,
+        "density": 0.5,
+        "base": {
+          "steps": 16,
+          "rate": "1/16",
+          "rows": {
+            "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+            "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "tape": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "gate": {"on": true, "steps": [], "amount": 1, "option": 0},
+            "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+            "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+          }
+        },
+        "group": "drums"
+      },
+      "expected": {
+        "steps": 16,
+        "rate": "1/16",
+        "rows": {
+          "repeat": {"on": true, "steps": [14, 15], "amount": 0, "option": 2},
+          "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+          "tape": {"on": true, "steps": [11], "amount": 0, "option": 1},
+          "gate": {"on": true, "steps": [], "amount": 1, "option": 0},
+          "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+          "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+        }
+      }
+    },
+    {
+      "name": "vocal at density 1 on 32 sixteenths (the vector both tests pinned by hand)",
+      "input": {
+        "seed": 777,
+        "density": 1,
+        "base": {
+          "steps": 32,
+          "rate": "1/16",
+          "rows": {
+            "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+            "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "tape": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "gate": {"on": true, "steps": [], "amount": 1, "option": 0},
+            "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+            "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+          }
+        },
+        "group": "vocal"
+      },
+      "expected": {
+        "steps": 32,
+        "rate": "1/16",
+        "rows": {
+          "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+          "reverse": {"on": true, "steps": [31], "amount": 0, "option": 0},
+          "tape": {"on": true, "steps": [], "amount": 0, "option": 0},
+          "gate": {"on": true, "steps": [12, 13, 14, 15, 27], "amount": 1, "option": 0},
+          "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "echo": {"on": true, "steps": [2, 3, 6, 7, 19, 22, 23], "amount": 0.53, "option": 1},
+          "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+        }
+      }
+    },
+    {
+      "name": "density 0 deals one event",
+      "input": {
+        "seed": 4242,
+        "density": 0,
+        "base": {
+          "steps": 16,
+          "rate": "1/16",
+          "rows": {
+            "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+            "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "tape": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "gate": {"on": true, "steps": [], "amount": 1, "option": 0},
+            "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+            "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+          }
+        },
+        "group": "music"
+      },
+      "expected": {
+        "steps": 16,
+        "rate": "1/16",
+        "rows": {
+          "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+          "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+          "tape": {"on": true, "steps": [], "amount": 0, "option": 0},
+          "gate": {"on": true, "steps": [], "amount": 1, "option": 0},
+          "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+          "verb": {"on": true, "steps": [14, 15], "amount": 0.4, "option": 0}
+        }
+      }
+    },
+    {
+      "name": "bass never gets echo or verb, and its filter is a low-pass",
+      "input": {
+        "seed": 99,
+        "density": 1,
+        "base": {
+          "steps": 32,
+          "rate": "1/16",
+          "rows": {
+            "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+            "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "tape": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "gate": {"on": true, "steps": [], "amount": 1, "option": 0},
+            "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+            "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+          }
+        },
+        "group": "bass"
+      },
+      "expected": {
+        "steps": 32,
+        "rate": "1/16",
+        "rows": {
+          "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+          "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+          "tape": {"on": true, "steps": [18, 19, 23, 27], "amount": 0, "option": 0},
+          "gate": {"on": true, "steps": [6, 7, 11, 14, 15], "amount": 1, "option": 0},
+          "filter": {"on": true, "steps": [31], "amount": 0.55, "option": 0},
+          "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+          "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+        }
+      }
+    },
+    {
+      "name": "fx on 16 eighths: two bars",
+      "input": {
+        "seed": 2024,
+        "density": 0.75,
+        "base": {
+          "steps": 16,
+          "rate": "1/8",
+          "rows": {
+            "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+            "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "tape": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "gate": {"on": true, "steps": [], "amount": 1, "option": 0},
+            "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+            "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+          }
+        },
+        "group": "fx"
+      },
+      "expected": {
+        "steps": 16,
+        "rate": "1/8",
+        "rows": {
+          "repeat": {"on": true, "steps": [9], "amount": 0, "option": 1},
+          "reverse": {"on": true, "steps": [6, 7, 15], "amount": 0, "option": 0},
+          "tape": {"on": true, "steps": [], "amount": 0, "option": 0},
+          "gate": {"on": true, "steps": [], "amount": 1, "option": 0},
+          "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "echo": {"on": true, "steps": [3, 11], "amount": 0.48, "option": 1},
+          "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+        }
+      }
+    },
+    {
+      "name": "drums on 32 thirty-seconds: one bar of slots",
+      "input": {
+        "seed": 31337,
+        "density": 1,
+        "base": {
+          "steps": 32,
+          "rate": "1/32",
+          "rows": {
+            "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+            "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "tape": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "gate": {"on": true, "steps": [], "amount": 1, "option": 0},
+            "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+            "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+          }
+        },
+        "group": "drums"
+      },
+      "expected": {
+        "steps": 32,
+        "rate": "1/32",
+        "rows": {
+          "repeat": {"on": true, "steps": [4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], "amount": 0, "option": 1},
+          "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+          "tape": {"on": true, "steps": [], "amount": 0, "option": 0},
+          "gate": {"on": true, "steps": [14, 15], "amount": 1, "option": 0},
+          "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+          "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+        }
+      }
+    },
+    {
+      "name": "16 thirty-seconds are half a bar: still one bar of slots",
+      "input": {
+        "seed": 5,
+        "density": 1,
+        "base": {
+          "steps": 16,
+          "rate": "1/32",
+          "rows": {
+            "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+            "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "tape": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "gate": {"on": true, "steps": [], "amount": 1, "option": 0},
+            "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+            "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+          }
+        },
+        "group": "music"
+      },
+      "expected": {
+        "steps": 16,
+        "rate": "1/32",
+        "rows": {
+          "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+          "reverse": {"on": true, "steps": [8, 9, 10, 11, 12, 13, 14, 15], "amount": 0, "option": 0},
+          "tape": {"on": true, "steps": [], "amount": 0, "option": 0},
+          "gate": {"on": true, "steps": [], "amount": 1, "option": 0},
+          "filter": {"on": true, "steps": [6, 7], "amount": 0.77, "option": 0},
+          "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+          "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+        }
+      }
+    },
+    {
+      "name": "the kinds it does not deal keep base's params, and every row comes back on",
+      "input": {
+        "seed": 8,
+        "density": 0.25,
+        "base": {
+          "steps": 16,
+          "rate": "1/8",
+          "rows": {
+            "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+            "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "tape": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "gate": {"on": true, "steps": [], "amount": 0.5, "option": 0},
+            "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "echo": {"on": false, "steps": [], "amount": 0.9, "option": 0},
+            "verb": {"on": true, "steps": [], "amount": 0.1, "option": 0}
+          }
+        },
+        "group": "vocal"
+      },
+      "expected": {
+        "steps": 16,
+        "rate": "1/8",
+        "rows": {
+          "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+          "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+          "tape": {"on": true, "steps": [6, 7], "amount": 0, "option": 0},
+          "gate": {"on": true, "steps": [], "amount": 0.5, "option": 0},
+          "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "echo": {"on": true, "steps": [], "amount": 0.9, "option": 0},
+          "verb": {"on": true, "steps": [14, 15], "amount": 0.35, "option": 0}
+        }
+      }
+    },
+    {
+      "name": "drums at density 0.5 on 16 steps: the last bar's end weighs 4, the others' 2",
+      "input": {
+        "seed": 1,
+        "density": 0.5,
+        "base": {
+          "steps": 16,
+          "rate": "1/16",
+          "rows": {
+            "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+            "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "tape": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "gate": {"on": true, "steps": [], "amount": 1, "option": 0},
+            "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+            "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+          }
+        },
+        "group": "drums"
+      },
+      "expected": {
+        "steps": 16,
+        "rate": "1/16",
+        "rows": {
+          "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+          "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+          "tape": {"on": true, "steps": [15], "amount": 0, "option": 1},
+          "gate": {"on": true, "steps": [11], "amount": 1, "option": 0},
+          "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+          "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+        }
+      }
+    },
+    {
+      "name": "drums at density 0.5 on 16 steps: the last bar's end weighs 4, the others' 2",
+      "input": {
+        "seed": 2,
+        "density": 0.5,
+        "base": {
+          "steps": 16,
+          "rate": "1/16",
+          "rows": {
+            "repeat": {"on": true, "steps": [], "amount": 0, "option": 1},
+            "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "tape": {"on": true, "steps": [], "amount": 0, "option": 0},
+            "gate": {"on": true, "steps": [], "amount": 1, "option": 0},
+            "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+            "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+            "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+          }
+        },
+        "group": "drums"
+      },
+      "expected": {
+        "steps": 16,
+        "rate": "1/16",
+        "rows": {
+          "repeat": {"on": true, "steps": [7], "amount": 0, "option": 2},
+          "reverse": {"on": true, "steps": [], "amount": 0, "option": 0},
+          "tape": {"on": true, "steps": [2, 3], "amount": 0, "option": 0},
+          "gate": {"on": true, "steps": [], "amount": 1, "option": 0},
+          "filter": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "crush": {"on": true, "steps": [], "amount": 0.6, "option": 0},
+          "echo": {"on": true, "steps": [], "amount": 0.45, "option": 2},
+          "verb": {"on": true, "steps": [], "amount": 0.4, "option": 0}
+        }
+      }
+    }
+  ]
+}

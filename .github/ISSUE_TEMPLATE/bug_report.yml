@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in Dice FX does not work as described.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: "Dice FX version"
+      description: The release you downloaded (for example 0.1.0), or the commit if you built it yourself.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and version
+      description: Include your macOS version, Intel or Apple silicon, DAW and plug-in format.
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Logs or command output
+      description: |
+        Paste any error output. For audio problems, include your sample rate and buffer size.
+        Logs can contain your name, your home folder path or your device names, so edit those out first.
+      render: text

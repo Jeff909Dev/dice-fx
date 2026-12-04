@@ -1,0 +1,3 @@
+Dice FX is installed.
+
+If your DAW was open, rescan its plug-ins or restart it. Insert Dice FX on an audio track and start playback. The INIT preset leaves the sound at its original settings.

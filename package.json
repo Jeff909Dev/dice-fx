@@ -1,0 +1,17 @@
+{
+  "name": "dice-fx",
+  "version": "1.0.0",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "plugin:setup": "node plugin/scripts/setup-juce.mjs",
+    "plugin:build": "node plugin/scripts/build-plugin.mjs",
+    "plugin:full": "node plugin/scripts/build-plugin.mjs --full",
+    "plugin:test": "node plugin/scripts/run-tests.mjs",
+    "host:check": "node plugin/scripts/host-check.mjs",
+    "installer:test": "bash plugin/installer/tests/test-scripts.sh",
+    "installer": "node plugin/installer/build-installer.mjs",
+    "icon": "node plugin/scripts/make-icon.mjs"
+  }
+}

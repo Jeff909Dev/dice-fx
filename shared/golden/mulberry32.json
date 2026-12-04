@@ -1,0 +1,11 @@
+{
+  "about": "mulberry32 (Tommy Ettinger's, all in uint32): the STEP FX dice's generator and the mock engine's. Each case is the first `count` draws for `seed`, as the 32-bit words the draw divides by 2^32.",
+  "cases": [
+    { "name": "seed 12345", "input": { "seed": 12345, "count": 5 }, "expected": [4207900869, 1317490944, 2079646450, 3513001552, 2187978186] },
+    { "name": "seed 0", "input": { "seed": 0, "count": 5 }, "expected": [1144304738, 1416247, 958946056, 627933444, 2007157716] },
+    { "name": "seed 1", "input": { "seed": 1, "count": 5 }, "expected": [2693262067, 11749833, 2265367787, 4213581821, 4159151403] },
+    { "name": "seed 777", "input": { "seed": 777, "count": 5 }, "expected": [2947974146, 147967715, 826297289, 528293648, 2718572746] },
+    { "name": "seed 2^31: no sign trouble", "input": { "seed": 2147483648, "count": 5 }, "expected": [3524353788, 1924613307, 3365584844, 2199219949, 3602660773] },
+    { "name": "seed 2^32 - 1: the state wraps", "input": { "seed": 4294967295, "count": 5 }, "expected": [3850105811, 813802916, 3073704848, 4054706436, 3630262831] }
+  ]
+}

@@ -1,0 +1,283 @@
+{
+  "about": "What the engine keeps of a StepFx (contract.ts § STEP, STEP_FX_SPECS; normalizeStepFx in shared/step-fx.ts; stepFxOf and normalized in the engine): steps 16 or 32, else 16; a known rate, else 1/16; an amount clamped to 0..1, 0 for a kind without one, the default when it is not a number; an option whole and in range, else the default; on a boolean, else true; each row's steps whole, in range, once and ascending; a step two of tape, reverse and repeat hold kept by the first of them.",
+  "cases": [
+    {
+      "name": "nothing sent: 16 sixteenths, every row on and empty at its spec's defaults",
+      "input": {},
+      "expected": {
+        "steps": 16, "rate": "1/16",
+        "rows": {
+          "repeat": { "on": true, "steps": [], "amount": 0, "option": 1 },
+          "reverse": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "tape": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "gate": { "on": true, "steps": [], "amount": 1, "option": 0 },
+          "filter": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "crush": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [], "amount": 0.45, "option": 2 },
+          "verb": { "on": true, "steps": [], "amount": 0.4, "option": 0 }
+        }
+      }
+    },
+    {
+      "name": "32 steps of a 32nd are kept, with a step on 0 and on 31",
+      "input": { "steps": 32, "rate": "1/32", "rows": { "gate": { "on": true, "steps": [0, 31], "amount": 0.5, "option": 0 } } },
+      "expected": {
+        "steps": 32, "rate": "1/32",
+        "rows": {
+          "repeat": { "on": true, "steps": [], "amount": 0, "option": 1 },
+          "reverse": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "tape": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "gate": { "on": true, "steps": [0, 31], "amount": 0.5, "option": 0 },
+          "filter": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "crush": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [], "amount": 0.45, "option": 2 },
+          "verb": { "on": true, "steps": [], "amount": 0.4, "option": 0 }
+        }
+      }
+    },
+    {
+      "name": "20 steps are 16 and 1/3 a 16th; the steps keep to 0..15, whole, once and ascending",
+      "input": { "steps": 20, "rate": "1/3", "rows": { "gate": { "on": false, "steps": [3, 3, 1, 16, -1, 2.5], "amount": 4, "option": 9 } } },
+      "expected": {
+        "steps": 16, "rate": "1/16",
+        "rows": {
+          "repeat": { "on": true, "steps": [], "amount": 0, "option": 1 },
+          "reverse": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "tape": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "gate": { "on": false, "steps": [1, 3], "amount": 1, "option": 0 },
+          "filter": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "crush": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [], "amount": 0.45, "option": 2 },
+          "verb": { "on": true, "steps": [], "amount": 0.4, "option": 0 }
+        }
+      }
+    },
+    {
+      "name": "a step count written as text is 16 and a rate written as a number a 16th, so step 17 drops",
+      "input": { "steps": "32", "rate": 16, "rows": { "echo": { "steps": [17, 2] } } },
+      "expected": {
+        "steps": 16, "rate": "1/16",
+        "rows": {
+          "repeat": { "on": true, "steps": [], "amount": 0, "option": 1 },
+          "reverse": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "tape": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "gate": { "on": true, "steps": [], "amount": 1, "option": 0 },
+          "filter": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "crush": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [2], "amount": 0.45, "option": 2 },
+          "verb": { "on": true, "steps": [], "amount": 0.4, "option": 0 }
+        }
+      }
+    },
+    {
+      "name": "32 steps of an 8th: steps past 31 drop, the rest sorted and once",
+      "input": { "steps": 32, "rate": "1/8", "rows": { "verb": { "steps": [31, 32, 16, 16, 0] } } },
+      "expected": {
+        "steps": 32, "rate": "1/8",
+        "rows": {
+          "repeat": { "on": true, "steps": [], "amount": 0, "option": 1 },
+          "reverse": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "tape": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "gate": { "on": true, "steps": [], "amount": 1, "option": 0 },
+          "filter": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "crush": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [], "amount": 0.45, "option": 2 },
+          "verb": { "on": true, "steps": [0, 16, 31], "amount": 0.4, "option": 0 }
+        }
+      }
+    },
+    {
+      "name": "a step that is not a whole number drops: true, \"3\" and a repeat of 4 written 4.0",
+      "input": { "rows": { "crush": { "steps": [true, "3", 4, 4.0] } } },
+      "expected": {
+        "steps": 16, "rate": "1/16",
+        "rows": {
+          "repeat": { "on": true, "steps": [], "amount": 0, "option": 1 },
+          "reverse": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "tape": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "gate": { "on": true, "steps": [], "amount": 1, "option": 0 },
+          "filter": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "crush": { "on": true, "steps": [4], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [], "amount": 0.45, "option": 2 },
+          "verb": { "on": true, "steps": [], "amount": 0.4, "option": 0 }
+        }
+      }
+    },
+    {
+      "name": "amounts clamp to 0..1, a kind without one keeps 0, and one that is not a number takes the default",
+      "input": { "rows": {
+        "repeat": { "amount": 0.5 }, "reverse": { "amount": true }, "tape": { "amount": 1 }, "gate": { "amount": 4 },
+        "filter": { "amount": -0.5 }, "crush": { "amount": "0.3" }, "echo": {}, "verb": { "amount": 0.25 }
+      } },
+      "expected": {
+        "steps": 16, "rate": "1/16",
+        "rows": {
+          "repeat": { "on": true, "steps": [], "amount": 0, "option": 1 },
+          "reverse": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "tape": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "gate": { "on": true, "steps": [], "amount": 1, "option": 0 },
+          "filter": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "crush": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [], "amount": 0.45, "option": 2 },
+          "verb": { "on": true, "steps": [], "amount": 0.25, "option": 0 }
+        }
+      }
+    },
+    {
+      "name": "an option at its kind's option count, or for a kind with none, takes the default",
+      "input": { "rows": {
+        "repeat": { "option": 3 }, "reverse": { "option": 1 }, "tape": { "option": 2 }, "gate": { "option": 1 },
+        "filter": { "option": 2 }, "crush": { "option": 0 }, "echo": { "option": 3 }, "verb": { "option": 1 }
+      } },
+      "expected": {
+        "steps": 16, "rate": "1/16",
+        "rows": {
+          "repeat": { "on": true, "steps": [], "amount": 0, "option": 1 },
+          "reverse": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "tape": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "gate": { "on": true, "steps": [], "amount": 1, "option": 0 },
+          "filter": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "crush": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [], "amount": 0.45, "option": 2 },
+          "verb": { "on": true, "steps": [], "amount": 0.4, "option": 0 }
+        }
+      }
+    },
+    {
+      "name": "an option below 0, not whole or not a number takes the default",
+      "input": { "rows": { "repeat": { "option": -1 }, "tape": { "option": 0.5 }, "filter": { "option": 1.5 }, "echo": { "option": "1" } } },
+      "expected": {
+        "steps": 16, "rate": "1/16",
+        "rows": {
+          "repeat": { "on": true, "steps": [], "amount": 0, "option": 1 },
+          "reverse": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "tape": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "gate": { "on": true, "steps": [], "amount": 1, "option": 0 },
+          "filter": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "crush": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [], "amount": 0.45, "option": 2 },
+          "verb": { "on": true, "steps": [], "amount": 0.4, "option": 0 }
+        }
+      }
+    },
+    {
+      "name": "an option in range is kept, the first and the last ones included",
+      "input": { "rows": { "repeat": { "option": 2 }, "tape": { "option": 1 }, "filter": { "option": 1 }, "echo": { "option": 0 } } },
+      "expected": {
+        "steps": 16, "rate": "1/16",
+        "rows": {
+          "repeat": { "on": true, "steps": [], "amount": 0, "option": 2 },
+          "reverse": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "tape": { "on": true, "steps": [], "amount": 0, "option": 1 },
+          "gate": { "on": true, "steps": [], "amount": 1, "option": 0 },
+          "filter": { "on": true, "steps": [], "amount": 0.6, "option": 1 },
+          "crush": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [], "amount": 0.45, "option": 0 },
+          "verb": { "on": true, "steps": [], "amount": 0.4, "option": 0 }
+        }
+      }
+    },
+    {
+      "name": "on is kept when it is true or false, and is true when it is anything else",
+      "input": { "rows": { "gate": { "on": false }, "filter": { "on": "no" }, "crush": { "on": 0 }, "verb": { "on": true } } },
+      "expected": {
+        "steps": 16, "rate": "1/16",
+        "rows": {
+          "repeat": { "on": true, "steps": [], "amount": 0, "option": 1 },
+          "reverse": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "tape": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "gate": { "on": false, "steps": [], "amount": 1, "option": 0 },
+          "filter": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "crush": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [], "amount": 0.45, "option": 2 },
+          "verb": { "on": true, "steps": [], "amount": 0.4, "option": 0 }
+        }
+      }
+    },
+    {
+      "name": "a step two or three of tape, reverse and repeat hold plays the first of them, in that order",
+      "input": { "rows": { "tape": { "steps": [2, 5] }, "reverse": { "steps": [1, 2, 5, 6] }, "repeat": { "steps": [0, 1, 2, 6, 7] } } },
+      "expected": {
+        "steps": 16, "rate": "1/16",
+        "rows": {
+          "repeat": { "on": true, "steps": [0, 7], "amount": 0, "option": 1 },
+          "reverse": { "on": true, "steps": [1, 6], "amount": 0, "option": 0 },
+          "tape": { "on": true, "steps": [2, 5], "amount": 0, "option": 0 },
+          "gate": { "on": true, "steps": [], "amount": 1, "option": 0 },
+          "filter": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "crush": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [], "amount": 0.45, "option": 2 },
+          "verb": { "on": true, "steps": [], "amount": 0.4, "option": 0 }
+        }
+      }
+    },
+    {
+      "name": "a position row that is off keeps its steps, and still holds them against the kinds after it",
+      "input": { "rows": { "tape": { "on": false, "steps": [3] }, "reverse": { "steps": [3, 4] } } },
+      "expected": {
+        "steps": 16, "rate": "1/16",
+        "rows": {
+          "repeat": { "on": true, "steps": [], "amount": 0, "option": 1 },
+          "reverse": { "on": true, "steps": [4], "amount": 0, "option": 0 },
+          "tape": { "on": false, "steps": [3], "amount": 0, "option": 0 },
+          "gate": { "on": true, "steps": [], "amount": 1, "option": 0 },
+          "filter": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "crush": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [], "amount": 0.45, "option": 2 },
+          "verb": { "on": true, "steps": [], "amount": 0.4, "option": 0 }
+        }
+      }
+    },
+    {
+      "name": "gate, echo and the other kinds share a step with a position kind",
+      "input": { "rows": { "repeat": { "steps": [4] }, "gate": { "steps": [4] }, "filter": { "steps": [4] }, "echo": { "steps": [4] } } },
+      "expected": {
+        "steps": 16, "rate": "1/16",
+        "rows": {
+          "repeat": { "on": true, "steps": [4], "amount": 0, "option": 1 },
+          "reverse": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "tape": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "gate": { "on": true, "steps": [4], "amount": 1, "option": 0 },
+          "filter": { "on": true, "steps": [4], "amount": 0.6, "option": 0 },
+          "crush": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [4], "amount": 0.45, "option": 2 },
+          "verb": { "on": true, "steps": [], "amount": 0.4, "option": 0 }
+        }
+      }
+    },
+    {
+      "name": "a row that is not an object, null, and a row of no kind change nothing",
+      "input": { "rows": { "gate": 5, "echo": null, "wobble": { "steps": [1] } } },
+      "expected": {
+        "steps": 16, "rate": "1/16",
+        "rows": {
+          "repeat": { "on": true, "steps": [], "amount": 0, "option": 1 },
+          "reverse": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "tape": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "gate": { "on": true, "steps": [], "amount": 1, "option": 0 },
+          "filter": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "crush": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [], "amount": 0.45, "option": 2 },
+          "verb": { "on": true, "steps": [], "amount": 0.4, "option": 0 }
+        }
+      }
+    },
+    {
+      "name": "rows sent as an array are no rows; the step count is still kept",
+      "input": { "steps": 32, "rows": [{ "steps": [1] }] },
+      "expected": {
+        "steps": 32, "rate": "1/16",
+        "rows": {
+          "repeat": { "on": true, "steps": [], "amount": 0, "option": 1 },
+          "reverse": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "tape": { "on": true, "steps": [], "amount": 0, "option": 0 },
+          "gate": { "on": true, "steps": [], "amount": 1, "option": 0 },
+          "filter": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "crush": { "on": true, "steps": [], "amount": 0.6, "option": 0 },
+          "echo": { "on": true, "steps": [], "amount": 0.45, "option": 2 },
+          "verb": { "on": true, "steps": [], "amount": 0.4, "option": 0 }
+        }
+      }
+    }
+  ]
+}

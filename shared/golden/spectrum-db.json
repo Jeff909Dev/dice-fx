@@ -1,0 +1,61 @@
+{
+ "about": "A band's power as its level in dB (contract.ts § The spectrogram; spectrumDb in shared/spectrum.ts and in plugin/src/domain/Spectrum.h): 10·log10, rounded half up to a whole dB, clamped to SPECTRUM_DB (-90..0); no power, or a power that is not positive, is the floor.",
+ "tolerance": 0,
+ "cases": [
+  {
+   "name": "full scale: 0 dB",
+   "input": 1,
+   "expected": 0
+  },
+  {
+   "name": "over full scale: the ceiling, 0",
+   "input": 4,
+   "expected": 0
+  },
+  {
+   "name": "half the power: -3 dB",
+   "input": 0.5,
+   "expected": -3
+  },
+  {
+   "name": "-10 dB",
+   "input": 0.1,
+   "expected": -10
+  },
+  {
+   "name": "-15.003 dB rounds to -15",
+   "input": 0.0316,
+   "expected": -15
+  },
+  {
+   "name": "-15.497 dB rounds to -15",
+   "input": 0.0282,
+   "expected": -15
+  },
+  {
+   "name": "-15.513 dB rounds to -16",
+   "input": 0.0281,
+   "expected": -16
+  },
+  {
+   "name": "-90 dB: the floor",
+   "input": 1e-09,
+   "expected": -90
+  },
+  {
+   "name": "under the floor: -90",
+   "input": 1e-12,
+   "expected": -90
+  },
+  {
+   "name": "silence: the floor",
+   "input": 0,
+   "expected": -90
+  },
+  {
+   "name": "a negative power: the floor",
+   "input": -1,
+   "expected": -90
+  }
+ ]
+}

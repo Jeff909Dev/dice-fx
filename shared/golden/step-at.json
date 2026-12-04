@@ -1,0 +1,20 @@
+{
+  "about": "The step of the pattern under the transport (contract.ts § STEP, the grid): floor(ppq / STEP_RATE_BEATS[rate] + 1e-9) mod steps, the remainder taken positive, so the pattern runs back before ppq 0 as it runs forward. A host's count-in or pre-roll at negative ppq plays the pattern's last steps, and the grid lights the step that plays. stepAt in shared/step-fx.ts and stepAt in plugin/src/domain/StepFx.h; the engine's STEP plays the same law (plugin/src/audio/StepEngine.cpp).",
+  "tolerance": 0,
+  "cases": [
+    {"name": "ppq 0 is step 0", "input": {"steps": 16, "rate": "1/16", "ppq": 0}, "expected": 0},
+    {"name": "just past a 16th", "input": {"steps": 16, "rate": "1/16", "ppq": 0.26}, "expected": 1},
+    {"name": "a hair under a step edge counts as the edge", "input": {"steps": 16, "rate": "1/16", "ppq": 0.2499999999999}, "expected": 1},
+    {"name": "the bar's last 16th", "input": {"steps": 16, "rate": "1/16", "ppq": 3.99}, "expected": 15},
+    {"name": "the next bar starts again", "input": {"steps": 16, "rate": "1/16", "ppq": 4}, "expected": 0},
+    {"name": "far into a song", "input": {"steps": 16, "rate": "1/16", "ppq": 1000.3}, "expected": 1},
+    {"name": "32 thirty-seconds", "input": {"steps": 32, "rate": "1/32", "ppq": 1.5}, "expected": 12},
+    {"name": "32 eighths", "input": {"steps": 32, "rate": "1/8", "ppq": 15.9}, "expected": 31},
+    {"name": "a 16th before ppq 0 is the pattern's last step", "input": {"steps": 16, "rate": "1/16", "ppq": -0.25}, "expected": 15},
+    {"name": "just before ppq 0", "input": {"steps": 16, "rate": "1/16", "ppq": -0.01}, "expected": 15},
+    {"name": "three beats before", "input": {"steps": 16, "rate": "1/16", "ppq": -3}, "expected": 4},
+    {"name": "two beats before", "input": {"steps": 16, "rate": "1/16", "ppq": -2}, "expected": 8},
+    {"name": "a count-in bar starts on step 0", "input": {"steps": 16, "rate": "1/16", "ppq": -4}, "expected": 0},
+    {"name": "an eighth before ppq 0, 32 eighths", "input": {"steps": 32, "rate": "1/8", "ppq": -0.5}, "expected": 31}
+  ]
+}

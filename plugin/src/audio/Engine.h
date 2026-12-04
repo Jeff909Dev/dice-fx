@@ -1,0 +1,112 @@
+#pragma once
+
+// The audio engine (shared/contract.ts § Modes, § Global): SINGLE and STEP, the 10 ms mode
+// crossfade, MIX, OUTPUT and BYPASS, at PITCH's constant latency.
+//
+// Two timelines. The live one is what arrives: it goes into the capture (the input's last 20 s)
+// and into PITCH's shifter, and each sample's transport goes into the timeline ring. Everything
+// else runs `latency()` samples later, on the delayed timeline: its input is the capture read
+// that far back, its ppq the ring's. The shifter's output lands on that timeline by itself, so
+// every path (each dry, a kind that is off, STEP, BYPASS) is the input delayed by the same amount
+// and the host's delay compensation lines it all up.
+//
+// The work is cut into chunks of kChunk samples aligned on the count of samples received, whatever
+// the host's block, so what plays never depends on the block size. Parameters are read once a
+// chunk. prepare() allocates; process() never allocates, locks or logs.
+
+#include "../domain/PluginState.h"
+#include "Capture.h"
+#include "Dsp.h"
+#include "SingleChain.h"
+#include "StepEngine.h"
+
+#include <signalsmith-stretch/signalsmith-stretch.h>
+
+#include <vector>
+
+namespace dfx
+{
+
+class Analyser;
+
+/** The transport at a block's first sample, as the processor resolved it. */
+struct Transport
+{
+    double ppq = 0, beatsPerSample = 0;
+    bool playing = false;
+};
+
+class Engine
+{
+public:
+    Engine (const ParamAtomics& params, const SharedGrid& grid);
+
+    /** Allocates the capture, the timeline, the shifter and the reverbs; the smoothers snap to the
+        parameters. Not on the audio thread. */
+    void prepare (double sampleRate);
+    /** PITCH's latency at the prepared rate, in samples: inputLatency() + outputLatency() of the
+        shifter (presetDefault). What the plugin reports, and the delay of every path. */
+    int latency() const { return delay; }
+
+    /** Plays n samples in place. The spectrogram's taps hear the delayed input (`inputTap`) and
+        the output (`outputTap`, with each sample's ppq), on the same timeline. Audio thread. */
+    void process (float* left, float* right, int n, const Transport& transport, Analyser* inputTap, Analyser* outputTap);
+
+    /** What plays at the last block's first sample: the delayed timeline's transport, which is
+        what the host's delay compensation lets the user hear then (shared/contract.ts § Transport). */
+    Transport heard() const { return heardAtBlock; }
+
+    static constexpr int kChunk = SingleChain::kMaxChunk;
+    static_assert (kChunk == StepEngine::kMaxChunk);
+
+private:
+    /** One sample's transport, on the timeline ring. */
+    struct Moment
+    {
+        double ppq = 0, beatsPerSample = 0;
+        bool playing = false;
+    };
+
+    /** What the audio thread reads of the parameters, once a chunk. */
+    struct Controls
+    {
+        bool stepMode = false, bypass = false;
+        float mix = 1, gain = 1;
+        SingleControls single {};
+        float shift = 0;   // PITCH's semitones and cents
+        StepControls steps;
+    };
+    Controls read() const;
+
+    void chunk (float* left, float* right, int n, const Transport& transport, Analyser* inputTap, Analyser* outputTap);
+    /** The shifter, back from a rest: it plays the capture's last `catchUp` samples before `first`. */
+    void catchUpShifter (std::int64_t first);
+    const Moment& momentAt (std::int64_t i) const;
+
+    const ParamAtomics& params;
+    const SharedGrid& grid;
+
+    double rate = 48000;
+    int delay = 0;
+    Capture capture;
+    std::vector<Moment> timeline;
+    std::int64_t timelineMask = 0;
+    Moment before;   // the delayed timeline before the plugin started
+    Transport heardAtBlock;
+
+    signalsmith::stretch::SignalsmithStretch<float> stretch { 0x1d1ce };
+    float stretchShift = 0;
+    bool shifterLive = true;   // it played the last chunk, so its output is the input `delay` before
+    int catchUp = 0;
+
+    SingleChain single;
+    bool singleRan = true;
+    StepEngine step;
+    bool stepRan = true;
+
+    dsp::Smoothed lfo;   // FX_LFO's sine on the delayed timeline, 5 ms against transport jumps
+    dsp::Ramp modeMix, bypassMix;
+    dsp::Smoothed mix, gain;
+};
+
+} // namespace dfx

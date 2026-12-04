@@ -1,0 +1,247 @@
+#include "Engine.h"
+
+#include "Analyser.h"
+
+namespace dfx
+{
+
+Engine::Engine (const ParamAtomics& p, const SharedGrid& g) : params (p), grid (g)
+{
+}
+
+Engine::Controls Engine::read() const
+{
+    constexpr auto relaxed = std::memory_order_relaxed;
+    Controls c;
+    c.stepMode = params.mode->load (relaxed) >= 0.5f;
+    c.bypass = params.bypass->load (relaxed) >= 0.5f;
+    c.mix = params.mix->load (relaxed);
+    // The APVTS keeps 0 dB as 7e-7: to 1e-4 dB, as PluginState reads its values, it is 0.
+    const double outputDb = std::round ((double) params.output->load (relaxed) * 1e4) / 1e4;
+    c.gain = (float) std::pow (10.0, outputDb / 20.0);
+    for (size_t k = 0; k < c.single.size(); ++k)
+        for (size_t s = 0; s < 4; ++s)
+            c.single[k][s] = params.single[k][s]->load (relaxed);
+    c.shift = c.single[(size_t) SingleKind::pitch][1] + c.single[(size_t) SingleKind::pitch][2] / 100.0f;
+
+    // STEP: the grid, and each row's parameters; a row that is off plays nothing.
+    auto& s = c.steps;
+    s.steps = grid.steps.load (relaxed);
+    s.stepBeats = stepRateBeats ((StepRate) grid.rate.load (relaxed));
+    for (size_t k = 0; k < (size_t) kStepKinds; ++k)
+    {
+        s.mask[k] = params.stepOn[k]->load (relaxed) >= 0.5f ? grid.mask[k].load (relaxed) : 0u;
+        s.amount[k] = params.stepAmount[k] != nullptr ? params.stepAmount[k]->load (relaxed) : 0.0f;
+        s.option[k] = params.stepOption[k] != nullptr ? (int) std::lround (params.stepOption[k]->load (relaxed)) : 0;
+    }
+    return c;
+}
+
+void Engine::prepare (double sampleRate)
+{
+    rate = sampleRate;
+    stretch.presetDefault (2, (float) sampleRate);
+    delay = stretch.inputLatency() + stretch.outputLatency();
+    stretchShift = 0;
+    stretch.setTransposeSemitones (0);
+    shifterLive = true;   // fresh, on the silence before the plugin started, as the capture is
+    // Its block twice over, in whole chunks: 11520 samples at 48 kHz, under 1 ms of work once.
+    catchUp = (2 * delay + kChunk - 1) / kChunk * kChunk;
+
+    capture.prepare ((std::int64_t) delay + (std::int64_t) std::ceil (kStepCaptureSeconds * sampleRate) + 2 * kChunk);
+    std::int64_t size = 1;
+    while (size < delay + 2 * kChunk)
+        size <<= 1;
+    timeline.assign ((size_t) size, Moment {});
+    timelineMask = size - 1;
+
+    const auto c = read();
+    single.prepare (sampleRate, c.single);
+    singleRan = true;
+    step.prepare (sampleRate, c.steps);
+    stepRan = true;
+
+    lfo.prepare (sampleRate, 0.005);
+    lfo.snap (0);
+    modeMix.prepare (sampleRate, kModeXfadeMs * 0.001);
+    modeMix.snap (c.stepMode ? 1.0f : 0.0f);
+    bypassMix.prepare (sampleRate, kModeXfadeMs * 0.001);
+    bypassMix.snap (c.bypass ? 1.0f : 0.0f);
+    mix.prepare (sampleRate, 0.020);
+    mix.snap (c.mix);
+    gain.prepare (sampleRate, 0.020);
+    gain.snap (c.gain);
+}
+
+void Engine::catchUpShifter (std::int64_t first)
+{
+    // What it held is long gone: kCatchUp of the input before `first` replaces all of it (its
+    // block and the frames still sounding in its output), so it plays on as if it never stopped.
+    float l[kChunk], r[kChunk], outL[kChunk], outR[kChunk];
+    float* in[] { l, r };
+    float* out[] { outL, outR };
+    for (std::int64_t at = first - catchUp; at < first; at += kChunk)
+    {
+        for (int i = 0; i < kChunk; ++i)
+            capture.at (at + i, l[i], r[i]);
+        stretch.process (in, kChunk, out, kChunk);
+    }
+}
+
+const Engine::Moment& Engine::momentAt (std::int64_t i) const
+{
+    return i < 0 ? before : timeline[(size_t) (i & timelineMask)];
+}
+
+void Engine::process (float* left, float* right, int n, const Transport& transport, Analyser* inputTap, Analyser* outputTap)
+{
+    if (timeline.empty())
+        return;
+    const auto& heard = momentAt (capture.size() - delay);
+    heardAtBlock = { heard.ppq, heard.beatsPerSample, heard.playing };
+    for (int done = 0; done < n;)
+    {
+        const int offset = (int) (capture.size() % kChunk);
+        const int m = std::min (n - done, kChunk - offset);
+        auto t = transport;
+        if (t.playing)
+            t.ppq += done * t.beatsPerSample;
+        chunk (left + done, right + done, m, t, inputTap, outputTap);
+        done += m;
+    }
+}
+
+void Engine::chunk (float* left, float* right, int n, const Transport& transport, Analyser* inputTap, Analyser* outputTap)
+{
+    const auto c = read();
+    // A mono bus plays the stereo engine on both sides of its one channel and hears their mean.
+    float monoRight[kChunk];
+    const bool mono = right == left;
+    if (mono)
+    {
+        std::copy_n (left, n, monoRight);
+        right = monoRight;
+    }
+
+    // The live timeline: the capture and the transport ring.
+    const std::int64_t first = capture.size();
+    for (int i = 0; i < n; ++i)
+    {
+        capture.push (left[i], right[i]);
+        timeline[(size_t) ((first + i) & timelineMask)] = {
+            transport.playing ? transport.ppq + i * transport.beatsPerSample : transport.ppq, transport.beatsPerSample, transport.playing
+        };
+    }
+
+    // The modes: each runs while it is heard, and starts again from silence.
+    modeMix.target = c.stepMode ? 1.0f : 0.0f;
+    bypassMix.target = c.bypass ? 1.0f : 0.0f;
+    const bool bypassed = bypassMix.value == 1.0f && bypassMix.target == 1.0f;
+    const bool singleRuns = ! bypassed && (modeMix.value < 1.0f || modeMix.target < 1.0f);
+    single.setTargets (c.single);
+    if (singleRuns && ! singleRan)
+        single.reset();
+
+    // PITCH's shifter plays only while PITCH is heard: at 0 st 0 ct, off, at MIX 0 or in STEP it
+    // rests, and the dry stands in for it. Coming back, it first plays what it missed from the
+    // capture, so it sounds from the knob's move with its output `delay` behind its input.
+    float shiftedL[kChunk], shiftedR[kChunk];
+    const bool shifts = singleRuns && single.hearsPitch();
+    if (shifts)
+    {
+        if (c.shift != stretchShift)
+        {
+            stretchShift = c.shift;
+            stretch.setTransposeSemitones (c.shift);
+        }
+        if (! shifterLive)
+            catchUpShifter (first);
+        float* in[] { left, right };
+        float* out[] { shiftedL, shiftedR };
+        stretch.process (in, n, out, n);
+    }
+    shifterLive = shifts;
+
+    // The delayed timeline: its input, and FX_LFO's sine at each sample's ppq.
+    const std::int64_t delayed = first - delay;
+    float dryL[kChunk], dryR[kChunk], sine[kChunk];
+    double ppqs[kChunk];
+    for (int i = 0; i < n; ++i)
+    {
+        capture.at (delayed + i, dryL[i], dryR[i]);
+        const double ppq = ppqs[i] = momentAt (delayed + i).ppq;
+        const double phase = (ppq - kFxLfoBeats * std::floor (ppq / kFxLfoBeats)) / kFxLfoBeats;
+        lfo.target = (float) std::sin (2.0 * dsp::kPi * phase);
+        sine[i] = lfo.next();
+    }
+    if (inputTap != nullptr)
+        inputTap->push (dryL, dryR, n);
+
+    float singleL[kChunk], singleR[kChunk];
+    if (singleRuns)
+        single.process (dryL, dryR, shifts ? shiftedL : dryL, shifts ? shiftedR : dryR, sine, singleL, singleR, n);
+    else
+    {
+        std::copy_n (dryL, n, singleL);
+        std::copy_n (dryR, n, singleR);
+    }
+    singleRan = singleRuns;
+
+    const bool stepRuns = ! bypassed && (modeMix.value > 0.0f || modeMix.target > 0.0f);
+    float stepL[kChunk], stepR[kChunk];
+    step.setControls (c.steps);
+    if (stepRuns)
+    {
+        if (! stepRan)
+            step.reset();
+        StepMoment moments[kChunk];
+        for (int i = 0; i < n; ++i)
+        {
+            const auto& m = momentAt (delayed + i);
+            moments[i] = { m.ppq, m.beatsPerSample, m.playing };
+        }
+        step.process (capture, delayed, moments, stepL, stepR, n);
+    }
+    else
+    {
+        std::copy_n (dryL, n, stepL);
+        std::copy_n (dryR, n, stepR);
+    }
+    stepRan = stepRuns;
+
+    // MIX, OUTPUT, BYPASS.
+    mix.target = c.mix;
+    gain.target = c.gain;
+    for (int i = 0; i < n; ++i)
+    {
+        const float mw = modeMix.next(), bw = bypassMix.next(), m = mix.next(), g = gain.next();
+        float l = mw == 0.0f ? singleL[i] : mw == 1.0f ? stepL[i] : singleL[i] + mw * (stepL[i] - singleL[i]);
+        float r = mw == 0.0f ? singleR[i] : mw == 1.0f ? stepR[i] : singleR[i] + mw * (stepR[i] - singleR[i]);
+        if (m != 1.0f)
+        {
+            l = dryL[i] + m * (l - dryL[i]);
+            r = dryR[i] + m * (r - dryR[i]);
+        }
+        if (g != 1.0f)
+        {
+            l *= g;
+            r *= g;
+        }
+        if (bw == 1.0f)
+        {
+            l = dryL[i];
+            r = dryR[i];
+        }
+        else if (bw != 0.0f)
+        {
+            l += bw * (dryL[i] - l);
+            r += bw * (dryR[i] - r);
+        }
+        left[i] = mono ? 0.5f * (l + r) : l;
+        right[i] = r;
+    }
+    if (outputTap != nullptr)
+        outputTap->push (left, mono ? left : right, n, ppqs);
+}
+
+} // namespace dfx

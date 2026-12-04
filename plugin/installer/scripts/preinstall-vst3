@@ -1,0 +1,6 @@
+#!/bin/sh
+# Before the VST3 payload: remove the previous bundle and the console user's development copy.
+# Installer passes the target volume as $3.
+here=$(dirname "$0")
+. "$here/console-user.sh"
+exec /bin/sh "$here/remove-previous.sh" "${3:-/}" "Library/Audio/Plug-Ins/VST3/Dice FX.vst3" "$(console_home)"

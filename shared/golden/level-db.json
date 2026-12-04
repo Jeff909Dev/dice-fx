@@ -1,0 +1,18 @@
+{
+  "about": "A meter's dBFS from an amplitude (the footer's meters, from a SpectrumSide's min, max and rms): 20·log10, rounded half up to 0.1 dB, never under LEVEL_FLOOR_DB (-60), where silence sits too. An RMS goes in as the square root of its mean square. levelDb in shared/meter.ts and levelDb in plugin/src/domain/Spectrum.h.",
+  "tolerance": 0,
+  "cases": [
+    {"name": "full scale", "input": 1, "expected": 0},
+    {"name": "just under full scale rounds to 0", "input": 0.9999, "expected": 0},
+    {"name": "half", "input": 0.5, "expected": -6},
+    {"name": "a tenth", "input": 0.1, "expected": -20},
+    {"name": "the RMS of a full-scale sine", "input": 0.7071067811865476, "expected": -3},
+    {"name": "a 0.2 sine's peak", "input": 0.2, "expected": -14},
+    {"name": "a 0.2 sine's RMS", "input": 0.14142135623730953, "expected": -17},
+    {"name": "over full scale", "input": 1.25, "expected": 1.9},
+    {"name": "twice full scale", "input": 2, "expected": 6},
+    {"name": "on the floor", "input": 0.001, "expected": -60},
+    {"name": "under the floor", "input": 0.0001, "expected": -60},
+    {"name": "silence", "input": 0, "expected": -60}
+  ]
+}

@@ -1,0 +1,254 @@
+#include "PluginState.h"
+
+#include "../bridge/Contract.h"
+
+namespace dfx
+{
+
+namespace
+{
+    constexpr const char* kStateType = "DiceFx";
+    constexpr int kStateVersion = 1;
+
+    /** A raw APVTS value as its spec writes it: the APVTS keeps a float through 0..1, so its 0.72
+        reads 0.7200000286 and OUTPUT's 0 dB reads 7e-7. To 1e-5, it reads 0.72 and 0. */
+    double plain (const std::atomic<float>* value)
+    {
+        return std::round ((double) value->load() * 1e5) / 1e5;
+    }
+}
+
+void SharedGrid::set (const StepFx& fx)
+{
+    steps.store (fx.steps, std::memory_order_relaxed);
+    rate.store ((int) fx.rate, std::memory_order_relaxed);
+    for (size_t k = 0; k < mask.size(); ++k)
+        mask[k].store (fx.rows[k].steps, std::memory_order_relaxed);
+}
+
+StepFx SharedGrid::read() const
+{
+    StepFx fx;
+    fx.steps = steps.load (std::memory_order_relaxed);
+    fx.rate = (StepRate) rate.load (std::memory_order_relaxed);
+    for (size_t k = 0; k < mask.size(); ++k)
+        fx.rows[k].steps = mask[k].load (std::memory_order_relaxed);
+    return fx;
+}
+
+PluginState::PluginState (juce::AudioProcessor& processor, bool isStandalone)
+    : apvts (processor, nullptr, kStateType, createLayout()), standalone (isStandalone)
+{
+    const auto raw = [this] (const std::string& id) { return apvts.getRawParameterValue (id); };
+    params.mode = raw ("mode");
+    params.mix = raw ("mix");
+    params.output = raw ("output");
+    params.bypass = raw ("bypass");
+    constexpr std::array<const char*, 4> slots { "on", "amount", "a", "b" };
+    for (size_t k = 0; k < (size_t) kSingleKinds; ++k)
+        for (size_t s = 0; s < slots.size(); ++s)
+            params.single[k][s] = raw (singleId ((SingleKind) k, slots[s]));
+    for (size_t k = 0; k < (size_t) kStepKinds; ++k)
+    {
+        const auto kind = (StepKind) k;
+        params.stepOn[k] = raw (stepId (kind, "on"));
+        if (kStepSpecs[k].hasAmount)
+            params.stepAmount[k] = raw (stepId (kind, "amount"));
+        if (kStepSpecs[k].options > 0)
+            params.stepOption[k] = raw (stepId (kind, "option"));
+    }
+    for (const auto& spec : paramSpecs())
+        apvts.addParameterListener (spec.id, this);
+    grid.set (gridState);
+}
+
+PluginState::~PluginState()
+{
+    for (const auto& spec : paramSpecs())
+        apvts.removeParameterListener (spec.id, this);
+}
+
+void PluginState::parameterChanged (const juce::String&, float)
+{
+    changes.fetch_add (1, std::memory_order_relaxed);
+}
+
+void PluginState::setParam (const std::string& id, double value)
+{
+    auto* param = apvts.getParameter (id);
+    if (param == nullptr)
+        return;
+    const bool inGesture = gestures.count (id) != 0;
+    if (! inGesture)
+        param->beginChangeGesture();
+    param->setValueNotifyingHost (param->convertTo0to1 ((float) value));
+    if (! inGesture)
+        param->endChangeGesture();
+}
+
+void PluginState::setGrid (const StepFx& fx)
+{
+    {
+        const std::scoped_lock guard (lock);
+        gridState = fx;
+    }
+    grid.set (fx);
+    changes.fetch_add (1, std::memory_order_relaxed);
+}
+
+std::optional<std::string> PluginState::apply (const Command& command)
+{
+    if (const auto* set = std::get_if<cmd::ParamSet> (&command))
+    {
+        setParam (set->id, set->value);
+    }
+    else if (const auto* gesture = std::get_if<cmd::ParamGesture> (&command))
+    {
+        auto* param = apvts.getParameter (gesture->id);
+        if (gesture->begin && gestures.insert (gesture->id).second)
+            param->beginChangeGesture();
+        else if (! gesture->begin && gestures.erase (gesture->id) != 0)
+            param->endChangeGesture();
+    }
+    else if (const auto* sent = std::get_if<cmd::StepSetGrid> (&command))
+    {
+        setGrid (sent->grid);
+    }
+    else if (const auto* dice = std::get_if<cmd::StepDice> (&command))
+    {
+        const auto dealt = diceStepFx (dice->seed, dice->density, stepFx(), dice->group);
+        setGrid (dealt);
+        for (size_t k = 0; k < (size_t) kStepKinds; ++k)
+        {
+            const auto kind = (StepKind) k;
+            const auto& row = dealt.rows[k];
+            setParam (stepId (kind, "on"), row.on ? 1 : 0);
+            if (kStepSpecs[k].hasAmount)
+                setParam (stepId (kind, "amount"), row.amount);
+            if (kStepSpecs[k].options > 0)
+                setParam (stepId (kind, "option"), row.option);
+        }
+    }
+    else if (const auto* load = std::get_if<cmd::PresetLoad> (&command))
+    {
+        const auto* preset = findPreset (load->name);
+        if (preset == nullptr)
+            return "Unknown preset " + load->name;
+        for (size_t k = 0; k < (size_t) kSingleKinds; ++k)
+        {
+            const auto kind = (SingleKind) k;
+            const auto& slot = preset->single[k];
+            setParam (singleId (kind, "on"), slot.on ? 1 : 0);
+            setParam (singleId (kind, "amount"), slot.amount);
+            setParam (singleId (kind, "a"), slot.a);
+            setParam (singleId (kind, "b"), slot.b);
+        }
+        {
+            const std::scoped_lock guard (lock);
+            presetName = preset->name;
+        }
+        changes.fetch_add (1, std::memory_order_relaxed);
+    }
+    else if (const auto* playing = std::get_if<cmd::TransportSetPlaying> (&command))
+    {
+        transport.internalPlaying = playing->playing;
+        changes.fetch_add (1, std::memory_order_relaxed);
+    }
+    else if (const auto* tempo = std::get_if<cmd::TransportSetBpm> (&command))
+    {
+        transport.internalBpm = std::clamp (tempo->bpm, kInternalBpmMin, kInternalBpmMax);
+        changes.fetch_add (1, std::memory_order_relaxed);
+    }
+    return std::nullopt;
+}
+
+SingleFx PluginState::single() const
+{
+    SingleFx fx;
+    for (size_t k = 0; k < fx.size(); ++k)
+    {
+        const auto& p = params.single[k];
+        fx[k] = { p[0]->load() >= 0.5f, plain (p[1]), plain (p[2]), plain (p[3]) };
+    }
+    return fx;
+}
+
+StepFx PluginState::stepFx() const
+{
+    StepFx fx;
+    {
+        const std::scoped_lock guard (lock);
+        fx = gridState;
+    }
+    for (size_t k = 0; k < fx.rows.size(); ++k)
+    {
+        auto& row = fx.rows[k];
+        row.on = params.stepOn[k]->load() >= 0.5f;
+        row.amount = params.stepAmount[k] != nullptr ? plain (params.stepAmount[k]) : 0.0;
+        row.option = params.stepOption[k] != nullptr ? (int) std::lround (params.stepOption[k]->load()) : 0;
+    }
+    return fx;
+}
+
+EngineView PluginState::view() const
+{
+    EngineView v;
+    v.mode = params.mode->load() >= 0.5f ? Mode::step : Mode::single;
+    v.single = single();
+    v.step = stepFx();
+    v.mix = plain (params.mix);
+    v.output = plain (params.output);
+    v.bypass = params.bypass->load() >= 0.5f;
+    {
+        const std::scoped_lock guard (lock);
+        v.preset = presetName;
+    }
+    const auto* preset = findPreset (v.preset);
+    v.presetModified = preset == nullptr || ! sameChain (v.single, preset->single);
+    v.internalBpm = transport.internalBpm.load();
+    v.fromHost = transport.fromHost.load();
+    v.bpm = transport.bpm.load();
+    v.playing = transport.playing.load();
+    v.standalone = standalone;
+    return v;
+}
+
+juce::MemoryBlock PluginState::save()
+{
+    auto state = apvts.copyState();
+    {
+        const std::scoped_lock guard (lock);
+        state.setProperty ("grid", juce::JSON::toString (bridge::gridVar (gridState), true), nullptr);
+        state.setProperty ("preset", juce::String (presetName), nullptr);
+    }
+    state.setProperty ("internalBpm", transport.internalBpm.load(), nullptr);
+    state.setProperty ("version", kStateVersion, nullptr);
+    juce::MemoryBlock data;
+    if (const auto xml = state.createXml())
+        juce::AudioProcessor::copyXmlToBinary (*xml, data);
+    return data;
+}
+
+bool PluginState::restore (const void* data, int size)
+{
+    const auto xml = juce::AudioProcessor::getXmlFromBinary (data, size);
+    if (xml == nullptr || ! xml->hasTagName (kStateType))
+        return false;
+    auto state = juce::ValueTree::fromXml (*xml);
+    const auto gridVar = juce::JSON::parse (state.getProperty ("grid").toString());
+    const auto preset = state.getProperty ("preset", kDefaultPreset).toString().toStdString();
+    const double bpm = state.getProperty ("internalBpm", kInternalBpmDefault);
+    for (const auto* key : { "grid", "preset", "internalBpm", "version" })
+        state.removeProperty (key, nullptr);
+    apvts.replaceState (state);
+    setGrid (bridge::stepFxOf (gridVar));
+    {
+        const std::scoped_lock guard (lock);
+        presetName = findPreset (preset) != nullptr ? preset : kDefaultPreset;
+    }
+    transport.internalBpm = std::clamp (std::isfinite (bpm) ? bpm : kInternalBpmDefault, kInternalBpmMin, kInternalBpmMax);
+    changes.fetch_add (1, std::memory_order_relaxed);
+    return true;
+}
+
+} // namespace dfx

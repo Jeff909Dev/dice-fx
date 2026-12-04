@@ -1,0 +1,173 @@
+{
+ "about": "What the engine keeps of a param.set (contract.ts paramValue; clampParam in plugin/src/domain/Params.cpp, the same rule behind the APVTS): a float clamped to its range and, with a step, rounded half up to it; a bool 1 from 0.5 up, else 0; a choice rounded half up and clamped to its indices. An unknown id, or a value that is not a finite number, is rejected with its reason.",
+ "cases": [
+  {
+   "name": "a float in range stays",
+   "input": {
+    "id": "drive.amount",
+    "value": 0.4
+   },
+   "expected": 0.4
+  },
+  {
+   "name": "over the top: the max",
+   "input": {
+    "id": "drive.amount",
+    "value": 1.7
+   },
+   "expected": 1
+  },
+  {
+   "name": "under the bottom: the min",
+   "input": {
+    "id": "drive.amount",
+    "value": -3
+   },
+   "expected": 0
+  },
+  {
+   "name": "OUTPUT under -24 dB: -24",
+   "input": {
+    "id": "output",
+    "value": -30
+   },
+   "expected": -24
+  },
+  {
+   "name": "OUTPUT at its top",
+   "input": {
+    "id": "output",
+    "value": 12
+   },
+   "expected": 12
+  },
+  {
+   "name": "PITCH steps by a semitone: 3.4 is 3",
+   "input": {
+    "id": "pitch.amount",
+    "value": 3.4
+   },
+   "expected": 3
+  },
+  {
+   "name": "-2.5 semitones rounds half up to -2",
+   "input": {
+    "id": "pitch.amount",
+    "value": -2.5
+   },
+   "expected": -2
+  },
+  {
+   "name": "PITCH over +12: 12",
+   "input": {
+    "id": "pitch.amount",
+    "value": 13
+   },
+   "expected": 12
+  },
+  {
+   "name": "FINE is continuous",
+   "input": {
+    "id": "pitch.a",
+    "value": -12.5
+   },
+   "expected": -12.5
+  },
+  {
+   "name": "WIDTH tops at 2",
+   "input": {
+    "id": "pan.a",
+    "value": 2.5
+   },
+   "expected": 2
+  },
+  {
+   "name": "a bool: 0.5 is on",
+   "input": {
+    "id": "bypass",
+    "value": 0.5
+   },
+   "expected": 1
+  },
+  {
+   "name": "a bool: under 0.5 is off",
+   "input": {
+    "id": "bypass",
+    "value": 0.49
+   },
+   "expected": 0
+  },
+  {
+   "name": "mode 1 is STEP FX",
+   "input": {
+    "id": "mode",
+    "value": 1
+   },
+   "expected": 1
+  },
+  {
+   "name": "a choice rounds: 1.6 is 1, the last",
+   "input": {
+    "id": "mode",
+    "value": 1.6
+   },
+   "expected": 1
+  },
+  {
+   "name": "a choice under 0: 0",
+   "input": {
+    "id": "mode",
+    "value": -1
+   },
+   "expected": 0
+  },
+  {
+   "name": "TIME rounds to 2, the dotted 8th",
+   "input": {
+    "id": "step.echo.option",
+    "value": 2.4
+   },
+   "expected": 2
+  },
+  {
+   "name": "SLICE over its 3 options: the last",
+   "input": {
+    "id": "step.repeat.option",
+    "value": 7
+   },
+   "expected": 2
+  },
+  {
+   "name": "DEPTH tops at 1",
+   "input": {
+    "id": "step.gate.amount",
+    "value": 1.2
+   },
+   "expected": 1
+  },
+  {
+   "name": "no such id: TONE is drive.a",
+   "input": {
+    "id": "drive.tone",
+    "value": 0.2
+   },
+   "expected": "rejected: Unknown parameter drive.tone"
+  },
+  {
+   "name": "REVERSE has no amount, so no such parameter",
+   "input": {
+    "id": "step.reverse.amount",
+    "value": 0.5
+   },
+   "expected": "rejected: Unknown parameter step.reverse.amount"
+  },
+  {
+   "name": "not a number: rejected",
+   "input": {
+    "id": "verb.b",
+    "value": null
+   },
+   "expected": "rejected: param.set needs a finite value"
+  }
+ ]
+}

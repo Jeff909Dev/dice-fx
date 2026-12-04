@@ -1,0 +1,269 @@
+{
+ "about": "A factory preset by name resolved to the whole SINGLE chain (contract.ts § Presets; shared/presets.json read by the mock and, as BinaryData, by plugin/src/domain/Presets.cpp): each kind's on, amount, a and b as the preset gives them, the rest at its spec's defaults (on: true). INIT is every kind at its defaults, the state of a fresh instance.",
+ "cases": [
+  {
+   "name": "INIT",
+   "input": {
+    "name": "INIT"
+   },
+   "expected": {
+    "pitch": {
+     "on": true,
+     "amount": 0,
+     "a": 0,
+     "b": 1
+    },
+    "drive": {
+     "on": true,
+     "amount": 0,
+     "a": 0,
+     "b": 1
+    },
+    "crush": {
+     "on": true,
+     "amount": 0,
+     "a": 0.5,
+     "b": 1
+    },
+    "filter": {
+     "on": true,
+     "amount": 0,
+     "a": 0,
+     "b": 0
+    },
+    "punch": {
+     "on": true,
+     "amount": 0,
+     "a": 0.5,
+     "b": 0
+    },
+    "pan": {
+     "on": true,
+     "amount": 0,
+     "a": 1,
+     "b": 0
+    },
+    "verb": {
+     "on": true,
+     "amount": 0,
+     "a": 0.72,
+     "b": 0.45
+    }
+   }
+  },
+  {
+   "name": "WARM GLUE",
+   "input": {
+    "name": "WARM GLUE"
+   },
+   "expected": {
+    "pitch": {
+     "on": true,
+     "amount": 0,
+     "a": 0,
+     "b": 1
+    },
+    "drive": {
+     "on": true,
+     "amount": 0.3,
+     "a": -0.25,
+     "b": 1
+    },
+    "crush": {
+     "on": true,
+     "amount": 0,
+     "a": 0.5,
+     "b": 1
+    },
+    "filter": {
+     "on": true,
+     "amount": 0,
+     "a": 0,
+     "b": 0
+    },
+    "punch": {
+     "on": true,
+     "amount": 0.25,
+     "a": 0.5,
+     "b": -0.15
+    },
+    "pan": {
+     "on": true,
+     "amount": 0,
+     "a": 1,
+     "b": 0
+    },
+    "verb": {
+     "on": true,
+     "amount": 0.08,
+     "a": 0.5,
+     "b": 0.45
+    }
+   }
+  },
+  {
+   "name": "LO-FI",
+   "input": {
+    "name": "LO-FI"
+   },
+   "expected": {
+    "pitch": {
+     "on": true,
+     "amount": 0,
+     "a": 0,
+     "b": 1
+    },
+    "drive": {
+     "on": true,
+     "amount": 0.2,
+     "a": -0.4,
+     "b": 1
+    },
+    "crush": {
+     "on": true,
+     "amount": 0.45,
+     "a": 0.7,
+     "b": 0.6
+    },
+    "filter": {
+     "on": true,
+     "amount": -0.35,
+     "a": 0.2,
+     "b": 0
+    },
+    "punch": {
+     "on": true,
+     "amount": 0,
+     "a": 0.5,
+     "b": 0
+    },
+    "pan": {
+     "on": true,
+     "amount": 0,
+     "a": 1,
+     "b": 0
+    },
+    "verb": {
+     "on": true,
+     "amount": 0,
+     "a": 0.72,
+     "b": 0.45
+    }
+   }
+  },
+  {
+   "name": "FILTER RIDE",
+   "input": {
+    "name": "FILTER RIDE"
+   },
+   "expected": {
+    "pitch": {
+     "on": true,
+     "amount": 0,
+     "a": 0,
+     "b": 1
+    },
+    "drive": {
+     "on": true,
+     "amount": 0,
+     "a": 0,
+     "b": 1
+    },
+    "crush": {
+     "on": true,
+     "amount": 0,
+     "a": 0.5,
+     "b": 1
+    },
+    "filter": {
+     "on": true,
+     "amount": -0.4,
+     "a": 0.45,
+     "b": 0.6
+    },
+    "punch": {
+     "on": true,
+     "amount": 0,
+     "a": 0.5,
+     "b": 0
+    },
+    "pan": {
+     "on": true,
+     "amount": 0,
+     "a": 1,
+     "b": 0.3
+    },
+    "verb": {
+     "on": true,
+     "amount": 0,
+     "a": 0.72,
+     "b": 0.45
+    }
+   }
+  },
+  {
+   "name": "WIDE SPACE",
+   "input": {
+    "name": "WIDE SPACE"
+   },
+   "expected": {
+    "pitch": {
+     "on": true,
+     "amount": 0,
+     "a": 0,
+     "b": 1
+    },
+    "drive": {
+     "on": true,
+     "amount": 0,
+     "a": 0,
+     "b": 1
+    },
+    "crush": {
+     "on": true,
+     "amount": 0,
+     "a": 0.5,
+     "b": 1
+    },
+    "filter": {
+     "on": true,
+     "amount": 0,
+     "a": 0,
+     "b": 0
+    },
+    "punch": {
+     "on": true,
+     "amount": 0,
+     "a": 0.5,
+     "b": 0
+    },
+    "pan": {
+     "on": true,
+     "amount": 0,
+     "a": 1.6,
+     "b": 0.15
+    },
+    "verb": {
+     "on": true,
+     "amount": 0.3,
+     "a": 0.85,
+     "b": 0.3
+    }
+   }
+  },
+  {
+   "name": "an unknown name is rejected",
+   "input": {
+    "name": "INIT 2"
+   },
+   "expected": "rejected: Unknown preset INIT 2"
+  },
+  {
+   "name": "names match exactly: case counts",
+   "input": {
+    "name": "init"
+   },
+   "expected": "rejected: Unknown preset init"
+  }
+ ]
+}

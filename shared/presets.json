@@ -1,0 +1,43 @@
+{
+  "presets": [
+    {
+      "name": "INIT",
+      "description": "All seven effects are at their neutral settings. A fresh instance loads this preset.",
+      "single": {}
+    },
+    {
+      "name": "WARM GLUE",
+      "description": "A little drive darkened by TONE, punch on the attacks with a shorter tail, and a touch of a small room.",
+      "single": {
+        "drive": { "amount": 0.3, "a": -0.25 },
+        "punch": { "amount": 0.25, "b": -0.15 },
+        "verb": { "amount": 0.08, "a": 0.5 }
+      }
+    },
+    {
+      "name": "LO-FI",
+      "description": "Sample-rate crush in parallel, a resonant low-pass and dark drive: an old sampler.",
+      "single": {
+        "drive": { "amount": 0.2, "a": -0.4 },
+        "crush": { "amount": 0.45, "a": 0.7, "b": 0.6 },
+        "filter": { "amount": -0.35, "a": 0.2 }
+      }
+    },
+    {
+      "name": "FILTER RIDE",
+      "description": "A resonant low-pass that breathes over every bar, with a slow autopan.",
+      "single": {
+        "filter": { "amount": -0.4, "a": 0.45, "b": 0.6 },
+        "pan": { "b": 0.3 }
+      }
+    },
+    {
+      "name": "WIDE SPACE",
+      "description": "Wider stereo with a gentle autopan into a big, bright reverb.",
+      "single": {
+        "pan": { "a": 1.6, "b": 0.15 },
+        "verb": { "amount": 0.3, "a": 0.85, "b": 0.3 }
+      }
+    }
+  ]
+}
