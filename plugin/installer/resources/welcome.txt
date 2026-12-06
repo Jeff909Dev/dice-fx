@@ -1,8 +1,8 @@
-Welcome to Dice FX
+Welcome to {name}
 
-Dice FX processes incoming audio in two modes: a SINGLE chain of PITCH, DRIVE, CRUSH, FILTER, PUNCH, PAN and VERB, or STEP FX, a step grid of repeats, reverses, tape stops, gates, filters, crushes, echo and reverb throws in time with your song. A live spectrogram shows what each effect does to the sound.
+{name} processes incoming audio in two modes: a SINGLE chain of PITCH, DRIVE, CRUSH, FILTER, PUNCH, PAN and VERB, or STEP FX, a step grid of repeats, reverses, tape stops, gates, filters, crushes, echo and reverb throws in time with your song. A live spectrogram shows what each effect does to the sound.
 
-This installer sets up Dice FX for every user of this Mac:
+This installer sets up {name} for every user of this Mac:
 
 • VST3 plug-in, in /Library/Audio/Plug-Ins/VST3
 • Audio Unit, in /Library/Audio/Plug-Ins/Components

@@ -2,6 +2,7 @@ import { INTERNAL_BPM, MODE_LABELS, MODES, type EngineState, type Mode } from "@
 import { PRESETS } from "@shared/presets";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { buildLabel, type BuildId } from "../domain/build";
+import { PRODUCT_NAME } from "../domain/product";
 import { useEngine } from "../state/use-engine";
 import { Button } from "./controls/button";
 import { Knob } from "./controls/knob";
@@ -30,9 +31,9 @@ export function Header({ state, build }: { state: EngineState; build: BuildId })
       style={{ backgroundImage: "var(--dfx-header-grad)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.06), 0 1px 0 #000" }}
     >
       {/* The build id shows beside the name from 1000 px and is the logo's tooltip at any width. */}
-      <div className="flex min-w-0 items-center gap-2 whitespace-nowrap" title={`Dice FX ${buildLabel(build)}`}>
+      <div className="flex min-w-0 items-center gap-2 whitespace-nowrap" title={`${PRODUCT_NAME} ${buildLabel(build)}`}>
         <DiceFxMark size={20} className="shrink-0 text-[var(--accent)]" />
-        <span className="shrink-0 text-[14px] font-bold tracking-[0.04em] text-[var(--foreground)]">DICE FX</span>
+        <span className="shrink-0 text-[14px] font-bold tracking-[0.04em] text-[var(--foreground)]">{PRODUCT_NAME.toUpperCase()}</span>
         <span data-build className="hidden min-w-0 truncate font-mono text-[10px] text-[var(--muted-foreground)] min-[1000px]:block">
           {buildLabel(build)}
         </span>
@@ -104,7 +105,7 @@ function TransportReadout({ state }: { state: EngineState }) {
             variant="icon"
             size="sm"
             ariaLabel={transport.playing ? "Stop" : "Play"}
-            title={transport.playing ? "Stop Dice FX's own clock" : "Play on Dice FX's own clock: no DAW is playing it"}
+            title={transport.playing ? `Stop ${PRODUCT_NAME}'s own clock` : `Play on ${PRODUCT_NAME}'s own clock: no DAW is playing it`}
             ariaPressed={transport.playing}
             onClick={() => void send({ type: "transport.setPlaying", playing: !transport.playing })}
           >
@@ -159,7 +160,7 @@ function InternalBpm({ value }: { value: number }) {
       onChange={onChange}
       format={(v) => String(Math.round(v))}
       valueText={(v) => `${Math.round(v)} BPM`}
-      hint="The tempo of Dice FX's own clock, when no DAW gives one"
+      hint={`The tempo of ${PRODUCT_NAME}'s own clock, when no DAW gives one`}
     />
   );
 }

@@ -235,7 +235,7 @@ int processCommand (const std::vector<std::string>& args, std::ostream& out, std
             return 1;
         }
     }
-    out << "Dice FX: " << inPath << " -> " << outPath << ", " << outLength << " samples at " << rate << " Hz, "
+    out << JucePlugin_Name ": " << inPath << " -> " << outPath << ", " << outLength << " samples at " << rate << " Hz, "
         << (view.mode == dfx::Mode::step ? "STEP" : "SINGLE") << ", preset " << view.preset << (view.presetModified ? " (modified)" : "") << ", " << bpm
         << " BPM, blocks of " << blockSize << ", latency " << latency << " samples taken out\n";
     return 0;

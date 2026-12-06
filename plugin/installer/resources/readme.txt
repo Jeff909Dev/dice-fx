@@ -1,4 +1,4 @@
-Dice FX for macOS 11 or later, on Apple silicon and Intel Macs.
+{name} for macOS 11 or later, on Apple silicon and Intel Macs.
 
 WHICH FORMAT SHOULD I USE?
 
@@ -10,12 +10,12 @@ After installing, rescan plug-ins in your DAW if it was open.
 
 UPGRADING
 
-The previous Dice FX is removed before the new one is installed, so two versions never mix. Development copies in your own Library (~/Library/Audio/Plug-Ins and ~/Applications) are removed too, so your DAW lists Dice FX only once.
+The previous version is removed before the new one is installed, under any name it had, so two versions never mix. Development copies in your own Library (~/Library/Audio/Plug-Ins and ~/Applications) are removed too, so your DAW lists {name} only once. The Standalone app keeps its settings.
 
 UNINSTALLING
 
 Delete these items:
 
-• /Library/Audio/Plug-Ins/VST3/Dice FX.vst3
-• /Library/Audio/Plug-Ins/Components/Dice FX.component
-• /Applications/Dice FX.app
+• /Library/Audio/Plug-Ins/VST3/{name}.vst3
+• /Library/Audio/Plug-Ins/Components/{name}.component
+• /Applications/{name}.app

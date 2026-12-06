@@ -1,5 +1,6 @@
 // Where CMake leaves each bundle. build-plugin.mjs writes them and the installer packages them.
 import { join } from 'node:path'
+import { NAME } from '../../shared/product.mjs'
 
 export const PLUGIN = new URL('..', import.meta.url).pathname
 
@@ -10,8 +11,8 @@ export const buildDir = (universal) => join(PLUGIN, universal ? 'build-universal
 export const bundles = (universal, config = 'Release') => {
   const artefacts = join(buildDir(universal), 'DiceFx_artefacts', config)
   return {
-    vst3: join(artefacts, 'VST3/Dice FX.vst3'),
-    au: join(artefacts, 'AU/Dice FX.component'),
-    app: join(artefacts, 'Standalone/Dice FX.app'),
+    vst3: join(artefacts, `VST3/${NAME}.vst3`),
+    au: join(artefacts, `AU/${NAME}.component`),
+    app: join(artefacts, `Standalone/${NAME}.app`),
   }
 }

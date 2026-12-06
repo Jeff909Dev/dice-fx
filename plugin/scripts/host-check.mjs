@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// npm run host:check: Dice FX as a DAW sees it, with no window and without Ableton Live.
+// npm run host:check: the plugin as a DAW sees it, with no window and without Ableton Live.
 //
 // 1. Builds the plugin (build-plugin.mjs) and DiceFxHostCheck, then loads the VST3 through JUCE's
 //    headless VST3 host at 44.1 and 48 kHz, in blocks of 512 and 333: the name, the 49 parameters
@@ -16,6 +16,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir, cpus } from 'node:os'
+import { NAME } from '../../shared/product.mjs'
 import { PLUGIN, buildDir, bundles } from './artefacts.mjs'
 import { buildId } from './build-id.mjs'
 
@@ -77,8 +78,8 @@ function auval() {
 }
 
 /**
- * The user's AU slot, ~/Library/Audio/Plug-Ins/Components/Dice FX.component, lent to the check.
- * Its bookkeeping lives in ~/Library/Caches/Dice FX/host-check, on the same volume, so each move is
+ * The user's AU slot, ~/Library/Audio/Plug-Ins/Components/<name>.component, lent to the check.
+ * Its bookkeeping lives in ~/Library/Caches/<name>/host-check, on the same volume, so each move is
  * a rename: `lock` (a directory, mkdir is atomic) keeps two checks apart, `saved.component` is what
  * was installed before and `ours` names the copy this check installed ("installing" while ditto
  * copies, then its inode). A run that died half way left some of these, and the next run undoes it
@@ -86,8 +87,8 @@ function auval() {
  * `saved.component` back, or drops it if a newer copy was installed since.
  */
 function auSlot() {
-  const installed = join(homedir(), 'Library/Audio/Plug-Ins/Components/Dice FX.component')
-  const dir = join(homedir(), 'Library/Caches/Dice FX/host-check')
+  const installed = join(homedir(), `Library/Audio/Plug-Ins/Components/${NAME}.component`)
+  const dir = join(homedir(), `Library/Caches/${NAME}/host-check`)
   const lock = join(dir, 'lock')
   const saved = join(dir, 'saved.component')
   const ours = join(dir, 'ours')
@@ -140,7 +141,7 @@ function auSlot() {
       refresh()
       rmSync(lock, { recursive: true, force: true })
       process.off('SIGINT', keepGoing).off('SIGTERM', keepGoing)
-      console.log(existsSync(installed) ? '  put back the Dice FX.component that was installed before' : '  removed it: none was installed before')
+      console.log(existsSync(installed) ? `  put back the ${NAME}.component that was installed before` : '  removed it: none was installed before')
     },
   }
 }
@@ -163,7 +164,7 @@ function printTable(rows) {
   const head = ['', 'check', `${rates[0]} (blocks 512 and 333)`, `${rates[1]} (blocks 512 and 333)`]
   const widths = head.map((h, i) => Math.max(h.length, ...table.map((r) => r[i].length)))
   const line = (r) => r.map((c, i) => c.padEnd(widths[i])).join('  ').trimEnd()
-  console.log(`Dice FX ${buildId().label}\n`)
+  console.log(`${NAME} ${buildId().label}\n`)
   console.log(line(head))
   console.log(line(widths.map((w) => '-'.repeat(w))))
   for (const r of table) console.log(line(r))

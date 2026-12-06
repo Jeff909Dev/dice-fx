@@ -1,6 +1,7 @@
 #!/bin/sh
-# Before the AU payload: remove the previous bundle and the console user's development copy.
-# Installer passes the target volume as $3.
+# Before the AU payload: remove the previous component, under whatever name it had, and the console
+# user's development copy (remove-previous.sh). Two components with the same codes would leave a
+# host guessing which to load. Installer passes the target volume as $3.
 here=$(dirname "$0")
 . "$here/console-user.sh"
-exec /bin/sh "$here/remove-previous.sh" "${3:-/}" "Library/Audio/Plug-Ins/Components/Dice FX.component" "$(console_home)"
+exec /bin/sh "$here/remove-previous.sh" "${3:-/}" "Library/Audio/Plug-Ins/Components" component "$(console_home)"

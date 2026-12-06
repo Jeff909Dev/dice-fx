@@ -20,3 +20,4 @@ ui/shots/*
 !ui/shots/27-min-size-single.png
 !ui/shots/28-min-size-step.png
 ui/shots-real/
+.codegraph/

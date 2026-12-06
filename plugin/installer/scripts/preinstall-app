@@ -1,6 +1,7 @@
 #!/bin/sh
-# Before the Standalone payload: remove the previous app and the console user's development copy
-# in ~/Applications. Installer passes the target volume as $3.
+# Before the Standalone payload: remove the previous app, under whatever name it had, and the
+# console user's development copy in ~/Applications (remove-previous.sh). Installer passes the
+# target volume as $3.
 here=$(dirname "$0")
 . "$here/console-user.sh"
-exec /bin/sh "$here/remove-previous.sh" "${3:-/}" "Applications/Dice FX.app" "$(console_home)"
+exec /bin/sh "$here/remove-previous.sh" "${3:-/}" "Applications" app "$(console_home)"

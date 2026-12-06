@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { PRODUCT_NAME } from "../domain/product";
 import { useEngine } from "../state/use-engine";
 import { SIDE_TONES } from "../theme/tones";
 import { METER_HOT_DB, meterFraction, meterStep, SILENT_METER, type MeterShown } from "../transport/meter";
@@ -18,7 +19,7 @@ const above = (fraction: number, rows: number) => (Math.round((1 - fraction) * r
 
 const HELP = {
   input: "IN: how loud the track comes in. The line holds the last peak; red is the top 3 dB",
-  output: "OUT: how loud Dice FX plays it, after MIX and OUTPUT. The line holds the last peak; red is the top 3 dB",
+  output: `OUT: how loud ${PRODUCT_NAME} plays it, after MIX and OUTPUT. The line holds the last peak; red is the top 3 dB`,
 } as const;
 
 /**

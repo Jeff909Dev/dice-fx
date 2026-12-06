@@ -51,13 +51,32 @@ export const IconAnchor = (p: IconProps) => (
   </Svg>
 );
 
-/** The dice face for "3": three pips on the diagonal. */
-export const IconDice = (p: IconProps) => (
+/**
+ * Two overlapping rings, two tracks in a blend: direction A of the action that deals a new pattern
+ * (step-fx/new-pattern.ts).
+ */
+export const IconBlend = (p: IconProps) => (
   <Svg {...p}>
-    <rect x="3" y="3" width="14" height="14" rx="2.5" />
-    <circle cx="7" cy="7" r="0.6" fill="currentColor" />
-    <circle cx="10" cy="10" r="0.6" fill="currentColor" />
-    <circle cx="13" cy="13" r="0.6" fill="currentColor" />
+    <path d="M12 10a4.6 4.6 0 1 1 -9.2 0a4.6 4.6 0 1 1 9.2 0M17.2 10a4.6 4.6 0 1 1 -9.2 0a4.6 4.6 0 1 1 9.2 0" />
+  </Svg>
+);
+
+/**
+ * Two crossing arrows, a shuffle's: direction B, the new pattern button's. Each arrowhead is 3 units
+ * deep and sits on its own tail, clear of the diagonals, so at 14 px on a 1x screen (2.1 px) the
+ * arrows still read as arrows.
+ */
+export const IconShuffle = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2.5 6h2.5l8 8h4M2.5 14h2.5l2.4-2.4M10.6 8.4 13 6h4M14 3l3 3-3 3M14 11l3 3-3 3" />
+  </Svg>
+);
+
+/** A spark and a plus, a new idea's: direction C. */
+export const IconIdea = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9 3c.6 3.4 1.5 4.3 5 5-3.5.7-4.4 1.6-5 5-.6-3.4-1.5-4.3-5-5 3.5-.7 4.4-1.6 5-5z" />
+    <path d="M15 13v4M13 15h4" />
   </Svg>
 );
 

@@ -1,5 +1,6 @@
 import { SPECTRUM_DB, SPECTRUM_WINDOW_SECONDS, STEP_RATE_BEATS, type SpectrumFrame, type StepFx } from "@shared/contract";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { PRODUCT_NAME } from "../../domain/product";
 import { useEngine } from "../../state/use-engine";
 import { SIDE_TONES, STEREO_TONE } from "../../theme/tones";
 import { spanPhase } from "../../transport/clock";
@@ -179,7 +180,7 @@ export function SpectrumView({ pattern, standalone, className = "" }: SpectrumVi
         <Legend />
         {quiet && (
           <div className="absolute inset-0 flex items-center justify-center px-3 text-center font-mono text-[11px] text-[var(--muted)]">
-            {standalone ? "Press Play: Dice FX plays its demo loop through the effects" : "Play the track: the picture shows what Dice FX does to it"}
+            {standalone ? `Press Play: ${PRODUCT_NAME} plays its demo loop through the effects` : `Play the track: the picture shows what ${PRODUCT_NAME} does to it`}
           </div>
         )}
       </div>

@@ -1,6 +1,11 @@
 #!/bin/sh
 # Finder and the Dock cache app icons by bundle. Touching the bundle makes them pick up the new
-# icon after an upgrade instead of keeping the previous one.
+# icon after an upgrade instead of keeping the previous one. Then the console user's Standalone
+# settings move over from a name the product had before (migrate-data.sh).
+here=$(dirname "$0")
+. "$here/console-user.sh"
+. "$here/product.sh"
 target="${3:-/}"
-/usr/bin/touch "${target%/}/Applications/Dice FX.app" 2>/dev/null || true
+/usr/bin/touch "${target%/}/Applications/$product_name.app" 2>/dev/null || true
+/bin/sh "$here/migrate-data.sh" "$(console_home)" || true
 exit 0

@@ -9,11 +9,11 @@ namespace
 
     std::unique_ptr<juce::FileLogger> openLog()
     {
-        const auto dir = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Library/Logs/Dice FX");
+        const auto dir = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Library/Logs/" JucePlugin_Name);
         dir.createDirectory();
         // The build id (CMakeLists.txt): the log says which build wrote it.
-        return std::make_unique<juce::FileLogger> (dir.getChildFile ("dicefx.log"),
-                                                   juce::String ("Dice FX " JucePlugin_VersionString " (") + juce::String (DICEFX_BUILD_NUMBER) + ") " DICEFX_COMMIT,
+        return std::make_unique<juce::FileLogger> (dir.getChildFile (JucePlugin_Name ".log"),
+                                                   juce::String (JucePlugin_Name " " JucePlugin_VersionString " (") + juce::String (DICEFX_BUILD_NUMBER) + ") " DICEFX_COMMIT,
                                                    512 * 1024);
     }
 }
@@ -153,7 +153,7 @@ void DiceFxProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     auto apply = [this, block = juce::MemoryBlock (data, (size_t) sizeInBytes)]
     {
-        log (pluginState.restore (block.getData(), (int) block.getSize()) ? "state: restored" : "state: not a Dice FX state, ignored");
+        log (pluginState.restore (block.getData(), (int) block.getSize()) ? "state: restored" : "state: not a " JucePlugin_Name " state, ignored");
     };
     if (juce::MessageManager::existsAndIsCurrentThread())
         apply();

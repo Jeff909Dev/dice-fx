@@ -1,11 +1,11 @@
 name: Bug report
-description: Something in Dice FX does not work as described.
+description: Something in Effectista does not work as described.
 labels: [bug]
 body:
   - type: input
     id: version
     attributes:
-      label: "Dice FX version"
+      label: "Effectista version"
       description: The release you downloaded (for example 0.1.0), or the commit if you built it yourself.
     validations:
       required: true

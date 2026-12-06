@@ -31,7 +31,7 @@ import { Button } from "../controls/button";
 import { Knob } from "../controls/knob";
 import { Segmented } from "../controls/segmented";
 import { Select } from "../controls/select";
-import { IconDice } from "../icons";
+import { NEW_PATTERN } from "./new-pattern";
 import { ROW_GAP, ROW_HEIGHT, StepGrid, type Cursor } from "./step-grid";
 
 const STEP_OPTIONS = STEP_COUNTS.map((n) => ({ value: n, label: String(n), ariaLabel: `${n} steps`, title: `A pattern of ${n} steps` }));
@@ -56,13 +56,13 @@ export function StepFxPanel({ fx: engineFx }: { fx: StepFx }) {
   const draft = useStepFxDraft(engineFx);
   const { fx } = draft;
   const [cursor, setCursor] = useState<Cursor>({ row: 0, step: 0 });
-  // The dice's group and density belong to the dice, not to the plugin's state: they stay as the user left them.
+  // A new pattern's group and density belong to the action, not to the plugin's state: they stay as the user left them.
   const [group, setGroup] = useState<GroupId>("drums");
   const [density, setDensity] = useState(0.5);
   const painted = paintedSteps(fx);
   const bars = patternBeats(fx) / 4;
 
-  const dice = () => {
+  const newPattern = () => {
     draft.reset();
     void send({ type: "step.dice", seed: newSeed(), density, group });
   };
@@ -81,7 +81,7 @@ export function StepFxPanel({ fx: engineFx }: { fx: StepFx }) {
         <Labelled label="RATE">
           <Segmented ariaLabel="Rate" options={RATE_OPTIONS} value={fx.rate} segmentWidth={36} onChange={(rate: StepRate) => draft.commit((f) => ({ ...f, rate }))} />
         </Labelled>
-        <Select label="DICE FOR" ariaLabel="Dice for" title="What the track plays: the dice deals the effects that suit it" options={GROUP_OPTIONS} value={group} onChange={setGroup} />
+        <Select label="PATTERN FOR" ariaLabel="Pattern for" title="What the track plays: a new pattern deals the effects that suit it" options={GROUP_OPTIONS} value={group} onChange={setGroup} />
         <div className="flex items-center gap-2">
           <Knob
             layout="inline"
@@ -95,11 +95,30 @@ export function StepFxPanel({ fx: engineFx }: { fx: StepFx }) {
             onChange={setDensity}
             format={pct}
             valueText={(v) => `${pct(v)} %`}
-            hint="How many steps the dice paints"
+            hint="How many steps a new pattern paints"
           />
-          <Button size="sm" ariaLabel="Dice STEP FX: a new pattern" title="Paint a new random pattern, as dense as DENSITY" onClick={dice} className="ml-auto">
-            <IconDice size={14} />
-            DICE
+          {/* An icon, as the proposal draws it: its name and tooltip carry the direction's label, and the
+              row keeps DENSITY and CLEAR beside it in the 240 px column. */}
+          <Button
+            variant="icon"
+            size="sm"
+            ariaLabel={NEW_PATTERN.label}
+            title={`${NEW_PATTERN.label}: paint a new random pattern, as dense as DENSITY`}
+            onClick={newPattern}
+            className="ml-auto"
+            data-new-pattern
+          >
+            <NEW_PATTERN.Icon size={14} />
+          </Button>
+          <Button
+            size="xs"
+            disabled={painted === 0}
+            onClick={() => draft.commit(clearSteps)}
+            ariaLabel={`Clear: ${painted} painted steps`}
+            title={painted === 0 ? "No painted steps to clear" : `Clear the ${painted} painted steps of every row`}
+            className="tracking-[0.06em]"
+          >
+            CLEAR
           </Button>
           <Button
             size="xs"

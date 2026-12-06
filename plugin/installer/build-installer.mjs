@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Build the macOS package containing the three Dice FX formats.
+// npm run installer: the macOS package with the three formats, dist/<name>-<version>-macOS.pkg,
+// the name being shared/product.json's.
 //
 // Runs the installer-script tests, builds the UI and a universal plugin (arm64 + x86_64, macOS 11+),
 // packages the VST3, the AU and the Standalone as installer choices (components.mjs), then expands
@@ -12,10 +13,12 @@
 import { execFileSync } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { FILE_NAME, NAME, PRODUCT, fillNames } from '../../shared/product.mjs'
 import { buildDir } from '../scripts/artefacts.mjs'
 import { buildId } from '../scripts/build-id.mjs'
 import { COMPONENTS, pkgFile, pkgId } from './components.mjs'
 import { files, isMachO } from './macho.mjs'
+import { productSh } from './product-sh.mjs'
 
 const fail = (message) => {
   console.error(`\ninstaller: ${message}\n`)
@@ -52,12 +55,12 @@ const STAGE = join(buildDir(true), 'installer')
 const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
 const cmakeVersion = readFileSync(join(ROOT, 'plugin/CMakeLists.txt'), 'utf8').match(/project\(\s*DiceFx\s+VERSION\s+([\d.]+)/)?.[1]
 if (cmakeVersion !== version) fail(`package.json is ${version} but plugin/CMakeLists.txt has VERSION ${cmakeVersion}`)
-const PKG = join(ROOT, 'dist', `Dice-FX-${version}-macOS.pkg`)
+const PKG = join(ROOT, 'dist', `${FILE_NAME}-${version}-macOS.pkg`)
 // The build number goes in each component package's version too, so the receipts say which build
 // is installed (pkgutil --pkg-info com.stepista.dicefx.pkg.app) and a later .pkg is a newer one.
 const id = buildId()
 const pkgVersion = `${version}.${id.number}`
-console.log(`Dice FX ${id.label} -> ${PKG}`)
+console.log(`${NAME} ${id.label} -> ${PKG}`)
 console.log(
   signing
     ? `Signed build: bundles with "${app}", the .pkg with "${installer}", notarized with the profile ${notary}`
@@ -78,6 +81,11 @@ step('Component packages')
 rmSync(STAGE, { recursive: true, force: true })
 mkdirSync(join(STAGE, 'pkgs'), { recursive: true })
 const helpers = readdirSync(join(INSTALLER, 'scripts')).filter((f) => f.endsWith('.sh'))
+// The scripts know the product by its name and by its bundles' id, the same in all three, which
+// stays whatever the name: remove-previous.sh finds a bundle left under an older name by it.
+const bundleIds = [...new Set(COMPONENTS.map((c) => execFileSync('plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', join(c.source, 'Contents/Info.plist')], { encoding: 'utf8' }).trim()))]
+if (bundleIds.length !== 1) fail(`the bundles do not share one CFBundleIdentifier: ${bundleIds.join(', ')}`)
+const product = productSh({ name: NAME, previous: PRODUCT.previous, bundleId: bundleIds[0] })
 for (const c of COMPONENTS) {
   const root = join(STAGE, 'root', c.id)
   const scripts = join(STAGE, 'scripts', c.id)
@@ -90,6 +98,7 @@ for (const c of COMPONENTS) {
   const hooks = ['preinstall', 'postinstall'].filter((h) => existsSync(join(INSTALLER, 'scripts', `${h}-${c.id}`)))
   for (const h of hooks) copyFileSync(join(INSTALLER, 'scripts', `${h}-${c.id}`), join(scripts, h))
   for (const f of helpers) copyFileSync(join(INSTALLER, 'scripts', f), join(scripts, f))
+  writeFileSync(join(scripts, 'product.sh'), product)
   for (const f of readdirSync(scripts)) chmodSync(join(scripts, f), 0o755)
 
   const args = ['--root', root, '--install-location', c.location, '--scripts', scripts, '--identifier', pkgId(c), '--version', pkgVersion]
@@ -110,9 +119,13 @@ for (const c of COMPONENTS) {
 }
 
 step('Product archive')
+// The texts say {name}; the archive gets them with the name filled in.
+const resources = join(STAGE, 'resources')
+mkdirSync(resources, { recursive: true })
+for (const f of readdirSync(join(INSTALLER, 'resources'))) writeFileSync(join(resources, f), fillNames(readFileSync(join(INSTALLER, 'resources', f), 'utf8')))
 const distribution = `<?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-    <title>Dice FX ${version} (${id.number})</title>
+    <title>${NAME} ${version} (${id.number})</title>
     <welcome file="welcome.txt" mime-type="text/plain"/>
     <readme file="readme.txt" mime-type="text/plain"/>
     <conclusion file="conclusion.txt" mime-type="text/plain"/>
@@ -135,7 +148,7 @@ mkdirSync(join(ROOT, 'dist'), { recursive: true })
 rmSync(PKG, { force: true })
 run('productbuild', [
   '--distribution', join(STAGE, 'distribution.xml'),
-  '--resources', join(INSTALLER, 'resources'),
+  '--resources', resources,
   '--package-path', join(STAGE, 'pkgs'),
   ...(signing ? ['--sign', signing.installer, '--timestamp'] : []),
   PKG,

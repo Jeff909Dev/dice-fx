@@ -1,4 +1,4 @@
-Dice FX
+{name}
 Copyright 2026 Jeff909Dev
 Source, notices and build instructions: https://github.com/Jeff909Dev/dice-fx
 For the source of a released build, select the tag matching its version.

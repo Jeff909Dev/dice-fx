@@ -48,9 +48,10 @@ function faults(selectors) {
 const GRID_CONTROLS = [
   ["STEPS", '[role=radiogroup][aria-label="Steps"]'],
   ["RATE", '[role=radiogroup][aria-label="Rate"]'],
-  ["DICE FOR", 'button[aria-label^="Dice for"]'],
+  ["PATTERN FOR", 'button[aria-label^="Pattern for"]'],
   ["DENSITY", '[role=slider][aria-label="DENSITY"]'],
-  ["DICE", 'button[aria-label^="Dice STEP FX"]'],
+  // Its label is the chosen direction's (step-fx/new-pattern.ts), so the check finds it by its role.
+  ["NEW PATTERN", "button[data-new-pattern]"],
   ["CLEAR", 'button[aria-label^="Clear"]'],
   ["every cell", "[data-step-cell]"],
 ];

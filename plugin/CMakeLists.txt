@@ -1,8 +1,18 @@
 cmake_minimum_required(VERSION 3.22)
-project(DiceFx VERSION 1.0.0 LANGUAGES C CXX OBJC OBJCXX)
+project(DiceFx VERSION 1.0.1 LANGUAGES C CXX OBJC OBJCXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# The product's visible name lives in shared/product.json (docs/architecture.md § Names): the
+# bundles, the tests and the host check take it from there, and a change there reconfigures.
+set(DICEFX_PRODUCT_JSON "${CMAKE_CURRENT_SOURCE_DIR}/../shared/product.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${DICEFX_PRODUCT_JSON}")
+file(READ "${DICEFX_PRODUCT_JSON}" DICEFX_PRODUCT)
+string(JSON DICEFX_NAME GET "${DICEFX_PRODUCT}" name)
+if(NOT DICEFX_NAME MATCHES "^[A-Za-z0-9][A-Za-z0-9 .-]*$")
+    message(FATAL_ERROR "shared/product.json: \"${DICEFX_NAME}\" may only use letters, digits, spaces, dots and hyphens")
+endif()
 
 if(APPLE)
     # Native arch by default (fast local builds); DICEFX_UNIVERSAL=ON for arm64 + x86_64.
@@ -73,7 +83,7 @@ juce_add_plugin(DiceFx
     BUILD_VERSION "${DICEFX_BUILD_NUMBER}"
     PLIST_TO_MERGE "<plist><dict><key>DiceFxCommit</key><string>${DICEFX_COMMIT}</string></dict></plist>"
     COMPANY_NAME "Stepista"
-    PRODUCT_NAME "Dice FX"
+    PRODUCT_NAME "${DICEFX_NAME}"
     DESCRIPTION "Tempo-synchronized multi-effect for any track"
     BUNDLE_ID "com.stepista.dicefx"
     # Standalone app icon; npm run icon regenerates it from resources/icon/icon.svg.
@@ -157,7 +167,7 @@ target_compile_definitions(DiceFxTests PRIVATE
     ${DICEFX_JUCE_DEFINES}
     JUCE_WEB_BROWSER=0
     DICEFX_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
-    JucePlugin_Name="Dice FX"
+    JucePlugin_Name="${DICEFX_NAME}"
     JucePlugin_VersionString="${PROJECT_VERSION}"
 )
 
@@ -177,13 +187,13 @@ target_link_libraries(DiceFxTests PRIVATE
 set_target_properties(DiceFxTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
 
 # ==============================================================================
-# The host check (npm run host:check). It loads the built Dice FX.vst3 as a DAW does, through
+# The host check (npm run host:check). It loads the built VST3 as a DAW does, through
 # JUCE's headless VST3 host, so the instance has no editor and no window can exist. Not in
 # DiceFx_All.
 juce_add_console_app(DiceFxHostCheck PRODUCT_NAME "DiceFxHostCheck")
 set_target_properties(DiceFxHostCheck PROPERTIES EXCLUDE_FROM_ALL TRUE RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/host-check")
 target_sources(DiceFxHostCheck PRIVATE tools/host-check/HostCheck.cpp)
-target_compile_definitions(DiceFxHostCheck PRIVATE ${DICEFX_JUCE_DEFINES} JUCE_PLUGINHOST_VST3=1)
+target_compile_definitions(DiceFxHostCheck PRIVATE ${DICEFX_JUCE_DEFINES} JUCE_PLUGINHOST_VST3=1 DICEFX_NAME="${DICEFX_NAME}")
 target_link_libraries(DiceFxHostCheck PRIVATE
     juce::juce_audio_processors_headless
     juce::juce_recommended_config_flags

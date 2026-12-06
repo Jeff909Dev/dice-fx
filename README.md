@@ -1,42 +1,48 @@
-# Dice FX
+# Effectista
 
-Turn a drum loop, bass line or synth part into a rhythmic variation. Dice FX combines a seven-effect chain with an eight-lane step sequencer that runs in time with your DAW.
+Turn a drum loop, bass line or synth part into a rhythmic variation. Effectista combines a seven-effect chain with an eight-lane step sequencer that runs in time with your DAW.
 
-[Download Dice FX for macOS](https://github.com/Jeff909Dev/dice-fx/releases/latest) · VST3, Audio Unit and Standalone · Apple silicon and Intel · macOS 11 or later
+[Download Effectista for macOS](https://github.com/Jeff909Dev/dice-fx/releases/latest) · VST3, Audio Unit and Standalone · Apple silicon and Intel · macOS 11 or later
 
 <img src="docs/images/step.png" width="800" alt="STEP FX running a 32-step pattern, with the spectrum aligned to the playing grid column">
 
 ## Try it on a track
 
-1. Insert **Dice FX** on an audio track and start playback. In the Standalone app, press **Play** to hear the built-in drum and bass loop.
-2. Select **STEP FX**, choose a track type under **DICE FOR**, and click **DICE**. **DENSITY** controls how many steps are painted. Click or drag along a row to edit where Repeat, Reverse, Tape, Gate, Filter, Crush, Echo or Verb plays.
+1. Insert **Effectista** on an audio track and start playback. In the Standalone app, press **Play** to hear the built-in drum and bass loop.
+2. Select **STEP FX**, choose a track type under **PATTERN FOR**, and click **New pattern** (the crossing arrows beside **DENSITY**). **DENSITY** controls how many steps are painted, and **CLEAR** empties the grid. Click or drag along a row to edit where Repeat, Reverse, Tape, Gate, Filter, Crush, Echo or Verb plays.
 3. Switch to **SINGLE** for Pitch, Drive, Crush, Filter, Punch, Pan and Verb in series. Choose **WARM GLUE** for a starting point or double-click a knob to restore its default. Use **MIX** for parallel processing and **BYPASS** to compare.
 4. Watch the spectrum while adjusting the effect. Grey-blue shows frequencies removed from the input. Lime marks stereo width. In STEP FX the spectrum sweeps across the same columns as the grid.
 
 <img src="docs/images/single.png" width="800" alt="SINGLE mode with seven effect modules, the six-second spectrum and input and output meters">
 
-The editor opens at 864 × 448 and can shrink to 800 × 424. The 49 host parameters support automation. Painted steps, pattern length and step rate are saved with the session. Dice FX reports 120 ms of latency to the host for pitch processing, including when bypassed. Enable delay compensation for aligned playback.
+The editor opens at 864 × 448 and can shrink to 800 × 424. The 49 host parameters support automation. Painted steps, pattern length and step rate are saved with the session. Effectista reports 120 ms of latency to the host for pitch processing, including when bypassed. Enable delay compensation for aligned playback.
 
 ## Install on macOS
 
-Download the `.pkg` from [Releases](https://github.com/Jeff909Dev/dice-fx/releases/latest). Open it and select the formats you want. The installer asks for administrator access. The bundles are ad-hoc signed and the package is unsigned and unnotarized. If macOS blocks a download you have verified, attempt to open it once, then use **System Settings → Privacy & Security → Open Anyway** if offered. [Apple's instructions](https://support.apple.com/en-us/102445)
+Download the `.pkg` from [Releases](https://github.com/Jeff909Dev/dice-fx/releases/latest).
 
-Rescan plug-ins in your host if it was open during installation. In Live, look under **Plug-ins → Stepista**. Logic Pro uses the Audio Unit. The Standalone is in Applications.
+1. Open the Effectista installer (`.pkg`). It isn't signed, so macOS blocks it the first time: right-click the file, choose Open, then Open again. If it still won't open, go to **System Settings → Privacy & Security** and click **Open Anyway**. [Apple's instructions](https://support.apple.com/en-us/102445)
+2. Choose what to install (everything by default): the VST3, the AU and the Standalone app. It asks for your password.
+3. If Live doesn't show it, rescan in **Settings → Plug-ins**. Effectista is listed under Plug-ins → Stepista. Logic Pro uses the Audio Unit.
+
+The Standalone app works without a DAW: press Play and it runs its own drum and bass loop through the effects.
+
+The bundles are ad-hoc signed and the package is unsigned and unnotarized. Installing over Dice FX 1.0.0, this plug-in's earlier name, removes its bundles and keeps the Standalone's settings. Saved sessions keep loading, because the plug-in's identifiers did not change.
 
 To verify a download, put the package and `SHA256SUMS.txt` from the same release in one directory and run:
 
 ```sh
 shasum -a 256 -c SHA256SUMS.txt
-gh attestation verify Dice-FX-1.0.0-macOS.pkg -R Jeff909Dev/dice-fx
+gh attestation verify Effectista-*-macOS.pkg -R Jeff909Dev/dice-fx
 ```
 
 ## Uninstall
 
 Quit the host and remove the installed formats:
 
-- `/Library/Audio/Plug-Ins/VST3/Dice FX.vst3`
-- `/Library/Audio/Plug-Ins/Components/Dice FX.component`
-- `/Applications/Dice FX.app`
+- `/Library/Audio/Plug-Ins/VST3/Effectista.vst3`
+- `/Library/Audio/Plug-Ins/Components/Effectista.component`
+- `/Applications/Effectista.app`
 
 ## Build and contribute
 
@@ -44,4 +50,4 @@ The C++ audio engine uses JUCE and Signalsmith Stretch. A bundled React editor d
 
 ## License
 
-Dice FX is licensed under the [GNU Affero General Public License, version 3](LICENSE). Bundled dependencies retain their own license notices.
+Effectista is licensed under the [GNU Affero General Public License, version 3](LICENSE). Bundled dependencies retain their own license notices.

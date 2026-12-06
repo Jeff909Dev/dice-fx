@@ -25,11 +25,13 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - name: Check release version
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - name: Read the product's name from shared/product.json
+        run: node --input-type=module -e "const p = await import('./shared/product.mjs'); console.log('PRODUCT_NAME=' + p.NAME); console.log('PRODUCT_FILE=' + p.FILE_NAME)" >> "$GITHUB_ENV"
       - name: Build and verify the universal installer
         run: npm run installer
       - name: Hash the verified installer
         working-directory: dist
-        run: shasum -a 256 Dice-FX-*-macOS.pkg > SHA256SUMS.txt
+        run: shasum -a 256 "$PRODUCT_FILE"-*-macOS.pkg > SHA256SUMS.txt
       - uses: actions/attest@v4
         with:
           subject-checksums: dist/SHA256SUMS.txt
@@ -37,5 +39,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          sed "s/{name}/$PRODUCT_NAME/g" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --draft \
-            --title "Dice FX $GITHUB_REF_NAME" --generate-notes dist/*.pkg dist/SHA256SUMS.txt
+            --title "$PRODUCT_NAME $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes \
+            dist/*.pkg dist/SHA256SUMS.txt

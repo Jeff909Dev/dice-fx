@@ -15,6 +15,7 @@ import { preview } from "vite";
 import { auditPage } from "./audit.mjs";
 import { bridgeChecks } from "./checks/bridge.mjs";
 import { controlsChecks } from "./checks/controls.mjs";
+import { namesCheck, titleCheck } from "./checks/names.mjs";
 import { shellChecks } from "./checks/shell.mjs";
 import { spectrogramChecks } from "./checks/spectrogram.mjs";
 
@@ -97,6 +98,7 @@ const shoot = async (page, name, { atRest = true, expectAmber } = {}) => {
   check(`${name}: no text under 10 px`, audit.tooSmall.length === 0, audit.tooSmall.join("; "));
   check(`${name}: nothing is clipped`, audit.clipped.length === 0, audit.clipped.join("; "));
   check(`${name}: no native scrollbar`, audit.scrollbars.length === 0, audit.scrollbars.join("; "));
+  await namesCheck(page, name, check);
 };
 
 const page = await openPage();
@@ -104,6 +106,7 @@ const page = await openPage();
 // 01. A fresh instance: SINGLE, INIT, stopped. Amber at rest: the logo alone.
 await open(page);
 await shoot(page, "01-single-fresh", { expectAmber: 1 });
+await titleCheck(page, check);
 
 // 02. STEP FX mode.
 await page.getByRole("radio", { name: "STEP FX" }).click();

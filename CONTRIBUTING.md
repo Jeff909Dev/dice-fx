@@ -1,4 +1,4 @@
-# Building Dice FX
+# Building Effectista
 
 Use a Mac with Git, Xcode and its command line tools, CMake 3.22 or later, and Node.js 26 with npm. The setup script fetches the pinned JUCE revision from its upstream repository.
 

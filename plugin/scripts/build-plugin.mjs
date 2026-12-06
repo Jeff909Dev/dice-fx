@@ -1,18 +1,19 @@
 #!/usr/bin/env node
-// Dice FX build pipeline. Never run cmake by hand: this script is the one way in.
+// The build pipeline. Never run cmake by hand: this script is the one way in.
 //
 //   npm run plugin:build   configure + compile VST3, AU and Standalone, copy the webapp
 //                          (ui/dist if it is already built, else the placeholder) and sign ad-hoc
 //   npm run plugin:full    the same, after `npm --prefix ui ci && npm --prefix ui run build`,
 //                          then install VST3 + AU to ~/Library/Audio/Plug-Ins and the
-//                          Standalone to ~/Applications/Dice FX.app
+//                          Standalone to ~/Applications, each under shared/product.json's name
 //
 // Flags: --universal (arm64 + x86_64, built in plugin/build-universal), --ui (build ui/ first
 // without installing, as `npm run installer` does), --debug.
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir, cpus } from 'node:os'
+import { FILE_NAME, NAME, PRODUCT, fillNames } from '../../shared/product.mjs'
 import { PLUGIN, buildDir, bundles } from './artefacts.mjs'
 import { buildId } from './build-id.mjs'
 import { uiInstall } from './ui-deps.mjs'
@@ -65,11 +66,14 @@ for (const [name, bundle] of Object.entries(BUNDLES)) {
   rmSync(dest, { recursive: true, force: true })
   mkdirSync(dest, { recursive: true })
   cpSync(webapp, dest, { recursive: true })
+  // ui/dist gets its title from vite.config.ts; the placeholder page is filled in here.
+  const page = join(dest, 'index.html')
+  writeFileSync(page, readFileSync(page, 'utf8').replaceAll('%PRODUCT_NAME%', NAME))
   // Ship the redistributable notices with every format, including standalone bundle copies.
   const notices = join(bundle, 'Contents/Resources/Licenses')
   mkdirSync(notices, { recursive: true })
   const licenses = {
-    'Dice-FX.txt': join(ROOT, 'LICENSE'),
+    [`${FILE_NAME}.txt`]: join(ROOT, 'LICENSE'),
     'Source.txt': join(PLUGIN, 'resources/Source.txt'),
     'JUCE.md': join(PLUGIN, 'JUCE/LICENSE.md'),
     'Signalsmith-Stretch.txt': join(PLUGIN, 'third_party/signalsmith-stretch/LICENSE.txt'),
@@ -86,6 +90,8 @@ for (const [name, bundle] of Object.entries(BUNDLES)) {
     'Ogg-Vorbis.txt': join(PLUGIN, 'JUCE/modules/juce_audio_formats/codecs/oggvorbis/Ogg Vorbis Licence.txt'),
   }
   for (const [name, source] of Object.entries(licenses)) cpSync(source, join(notices, name))
+  // Source.txt names the product: {name} is shared/product.json's.
+  writeFileSync(join(notices, 'Source.txt'), fillNames(readFileSync(join(notices, 'Source.txt'), 'utf8')))
   cpSync(join(UI, 'licenses'), join(notices, 'Web'), { recursive: true })
   // Resources first, signature last: codesign seals the webapp too.
   execFileSync('xattr', ['-cr', bundle])
@@ -98,11 +104,18 @@ if (!FULL) {
 }
 
 step('Install')
-const targets = [
-  [BUNDLES.vst3, join(homedir(), 'Library/Audio/Plug-Ins/VST3/Dice FX.vst3')],
-  [BUNDLES.au, join(homedir(), 'Library/Audio/Plug-Ins/Components/Dice FX.component')],
-  [BUNDLES.app, join(homedir(), 'Applications/Dice FX.app')],
-]
+const FOLDERS = { vst3: 'Library/Audio/Plug-Ins/VST3', au: 'Library/Audio/Plug-Ins/Components', app: 'Applications' }
+const extension = (kind) => ({ vst3: 'vst3', au: 'component', app: 'app' })[kind]
+// A development copy under a name the product had before would make a DAW list it twice.
+for (const [kind, folder] of Object.entries(FOLDERS))
+  for (const old of PRODUCT.previous) {
+    const stale = join(homedir(), folder, `${old}.${extension(kind)}`)
+    if (existsSync(stale)) {
+      rmSync(stale, { recursive: true, force: true })
+      console.log(`  removed ${stale}: ${NAME} was called ${old}`)
+    }
+  }
+const targets = Object.entries(FOLDERS).map(([kind, folder]) => [BUNDLES[kind], join(homedir(), folder, `${NAME}.${extension(kind)}`)])
 for (const [src, dest] of targets) {
   mkdirSync(join(dest, '..'), { recursive: true })
   rmSync(dest, { recursive: true, force: true })
@@ -111,8 +124,9 @@ for (const [src, dest] of targets) {
   console.log(`  -> ${dest}`)
 }
 
-for (const bundle of ['/Library/Audio/Plug-Ins/VST3/Dice FX.vst3', '/Library/Audio/Plug-Ins/Components/Dice FX.component'])
-  if (existsSync(bundle)) console.warn(`  ! a system-wide copy exists at ${bundle}; the DAW may load it instead`)
+for (const name of [NAME, ...PRODUCT.previous])
+  for (const bundle of [`/Library/Audio/Plug-Ins/VST3/${name}.vst3`, `/Library/Audio/Plug-Ins/Components/${name}.component`])
+    if (existsSync(bundle)) console.warn(`  ! a system-wide copy exists at ${bundle}; the DAW may load it instead`)
 
 // macOS resolves AudioUnits through the registrar, not the path: refresh it.
 try { execFileSync('killall', ['-9', 'AudioComponentRegistrar'], { stdio: 'ignore' }) } catch {}

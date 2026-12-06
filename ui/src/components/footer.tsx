@@ -1,4 +1,5 @@
 import { OUTPUT_DB, PARAM_BY_ID, type EngineState } from "@shared/contract";
+import { PRODUCT_NAME } from "../domain/product";
 import { useParam } from "../state/use-param";
 import { Knob } from "./controls/knob";
 import { Meter } from "./meter";
@@ -27,7 +28,7 @@ export function Footer({ state }: { state: EngineState }) {
         defaultValue={PARAM_BY_ID.get("mix")?.default ?? 1}
         format={(v) => `${Math.round(v * 100)}`}
         valueText={(v) => `${Math.round(v * 100)} %`}
-        hint="Dry and wet: 0 % is the track as it comes in, 100 % all Dice FX"
+        hint={`Dry and wet: 0 % is the track as it comes in, 100 % all ${PRODUCT_NAME}`}
         inactive={bypassed}
         param="mix"
         {...mix}
@@ -42,7 +43,7 @@ export function Footer({ state }: { state: EngineState }) {
         defaultValue={0}
         format={(v) => signed(v, 1)}
         valueText={(v) => `${signed(v, 1)} dB`}
-        hint="Dice FX's output level, after MIX"
+        hint={`${PRODUCT_NAME}'s output level, after MIX`}
         inactive={bypassed}
         param="output"
         {...output}

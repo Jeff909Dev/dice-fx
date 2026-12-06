@@ -555,7 +555,7 @@ int main (int argc, char** argv)
     const juce::ScopedJuceInitialiser_GUI juce;
     if (argc != 3)
     {
-        std::cerr << "usage: DiceFxHostCheck <Dice FX.vst3> <shared/golden/params.json>\n";
+        std::cerr << "usage: DiceFxHostCheck <" DICEFX_NAME ".vst3> <shared/golden/params.json>\n";
         return 2;
     }
     const juce::File bundle (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
@@ -568,7 +568,7 @@ int main (int argc, char** argv)
             const Hosted host (bundle, c);
             const bool loaded = host.plugin != nullptr;
             const int ins = loaded ? host.plugin->getTotalNumInputChannels() : 0, outs = loaded ? host.plugin->getTotalNumOutputChannels() : 0;
-            const bool named = loaded && host.plugin->getName() == "Dice FX" && host.description.manufacturerName == "Stepista";
+            const bool named = loaded && host.plugin->getName() == DICEFX_NAME && host.description.manufacturerName == "Stepista";
             report ("loads, names itself, stereo in and out", c.name(), named && ins == 2 && outs == 2,
                     loaded ? host.plugin->getName() + " by " + host.description.manufacturerName + ", " + juce::String (ins) + " in, " + juce::String (outs) + " out"
                            : host.error);

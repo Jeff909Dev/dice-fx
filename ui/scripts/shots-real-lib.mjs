@@ -3,6 +3,7 @@
  * and pair, which of the user's files it guards, the settings that open no audio device, the steps file
  * it assembles, the screen watch's fault rule, and what the app's log and settings say after a run.
  */
+import { NAME, PRODUCT } from "../../shared/product.mjs";
 
 /** The shot numbers a real run may use. Chromium's shots (npm run shots) are 01 to 30. */
 export const RANGE = [60, 69];
@@ -18,13 +19,13 @@ export const PAIRS = {
 };
 
 /**
- * the user's Dice FX files, relative to his home: hashed whole before and after a run, and any change
- * fails it. Only the places the Standalone and its WebKit write: ~/Library/Caches/Dice FX belongs
- * to the host checks of other tools, which a dry run caught writing there mid-run.
+ * the user's files of the plugin, relative to their home: hashed whole before and after a run, and any
+ * change fails it. Only the places the Standalone and its WebKit write, under its name and under
+ * the names it had before: ~/Library/Caches/<name> belongs to the host checks of other tools,
+ * which a dry run caught writing there mid-run.
  */
 export const GUARDED = [
-  "Library/Application Support/Dice FX.settings",
-  "Library/Application Support/Dice FX",
+  ...[NAME, ...PRODUCT.previous].flatMap((name) => [`Library/Application Support/${name}.settings`, `Library/Application Support/${name}`]),
   "Library/Preferences/com.stepista.dicefx.plist",
   "Library/WebKit/com.stepista.dicefx",
   "Library/HTTPStorages/com.stepista.dicefx",
@@ -34,16 +35,16 @@ export const GUARDED = [
 ];
 
 /**
- * the user's Dice FX log folder. Every Dice FX on this Mac writes there (Live, auval, another check's
+ * the user's log folder of the plugin. Every instance on this Mac writes there (Live, auval, another check's
  * host), so a hash of it fails a run for nothing (a dry run caught auval's lines landing mid-run).
  * The run's app writes "steps: " lines that no other instance writes: the log may not gain one.
  */
-export const USER_LOGS = "Library/Logs/Dice FX";
+export const USER_LOGS = `Library/Logs/${NAME}`;
 export const hookLines = (log) => log.split("\n").filter((line) => /^steps: /.test(line)).length;
 
 /** Where the Standalone keeps its settings and its log, inside a home. */
-export const SETTINGS_FILE = "Library/Application Support/Dice FX.settings";
-export const LOG_FILE = "Library/Logs/Dice FX/dicefx.log";
+export const SETTINGS_FILE = `Library/Application Support/${NAME}.settings`;
+export const LOG_FILE = `Library/Logs/${NAME}/${NAME}.log`;
 
 /** The JUCE Standalone's settings naming no audio device: it opens none (AudioDeviceManager::setAudioDeviceSetup). */
 export const NO_AUDIO_SETTINGS = `<?xml version="1.0" encoding="UTF-8"?>

@@ -4,6 +4,8 @@
 // Expands the installer and checks what it would install: both slices in every binary, a valid
 // signature on every bundle, the web UI inside each bundle, the build id of this checkout's HEAD in
 // every bundle (build-id.mjs), and the syntax of every install script.
+// Every name a person sees in it is shared/product.json's and never an old one: the .pkg's file
+// name, the installer's title, choices and texts, and each bundle's name, AU name and page title.
 // `npm run installer` runs it on each build, so the .pkg it checks is the one this checkout just
 // built. Exits 1 if any check fails.
 // --signed adds the checks of a notarized build: a Developer ID Application signature with the
@@ -13,7 +15,8 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { basename, join, relative } from 'node:path'
+import { FILE_NAME, NAME, oldNamesIn } from '../../shared/product.mjs'
 import { buildId, commitCount } from '../scripts/build-id.mjs'
 import { COMPONENTS, pkgFile } from './components.mjs'
 import { files, isMachO } from './macho.mjs'
@@ -71,6 +74,24 @@ check('installer -pkginfo', () => sh('installer', ['-pkginfo', '-pkg', pkg]).tri
 check('installer -dominfo', () => sh('installer', ['-dominfo', '-pkg', pkg]).trim().split('\n').join(' | '))
 check('pkgutil --expand-full', () => void sh('pkgutil', ['--expand-full', pkg, expanded]))
 
+/** Fails when `text` says an old name or, given `want`, does not say it. Returns its first line. */
+const names = (text, want) => {
+  const first = text.trim().split('\n')[0].slice(0, 80)
+  const old = oldNamesIn(text)
+  if (old.length) throw new Error(`says ${old.join(', ')}: ${first}`)
+  if (want && !text.includes(want)) throw new Error(`does not say ${want}: ${first}`)
+  return first
+}
+check(`names: the .pkg's file name says ${NAME}`, () => names(basename(pkg), NAME))
+check(`names: the installer's title says ${NAME}, its choices no old name`, () => {
+  const distribution = readFileSync(join(expanded, 'Distribution'), 'utf8')
+  const shown = [...distribution.matchAll(/<title>([^<]*)<\/title>|\b(?:title|description)="([^"]*)"/g)].map((m) => m[1] ?? m[2])
+  names(shown.join('\n'))
+  return names(shown[0] ?? 'no <title>', NAME)
+})
+for (const text of ['welcome.txt', 'readme.txt', 'conclusion.txt'])
+  check(`names: Resources/${text} says ${NAME}, no old name`, () => names(readFileSync(join(expanded, 'Resources', text), 'utf8'), NAME))
+
 for (const c of COMPONENTS) {
   const dir = join(expanded, pkgFile(c))
   const payload = join(dir, 'Payload', c.payload)
@@ -93,12 +114,22 @@ for (const c of COMPONENTS) {
   check(`${c.id}: webapp/index.html`, () => `${statSync(join(payload, 'Contents/Resources/webapp/index.html')).size} bytes`)
   check(`${c.id}: source and license notices`, () => {
     const licenses = join(payload, 'Contents/Resources/Licenses')
-    for (const name of ['Dice-FX.txt', 'Source.txt', 'JUCE.md', 'Signalsmith-Stretch.txt', 'Signalsmith-Linear.txt',
+    for (const name of [`${FILE_NAME}.txt`, 'Source.txt', 'JUCE.md', 'Signalsmith-Stretch.txt', 'Signalsmith-Linear.txt',
       'Geist.txt', 'AudioUnitSDK.txt', 'VST3-SDK.txt', 'Web/react.txt', 'Web/react-dom.txt', 'Web/scheduler.txt', 'Web/tailwindcss.txt']) {
       if (!statSync(join(licenses, name)).size) throw new Error(`empty license notice: ${name}`)
     }
   })
   const plist = join(payload, 'Contents/Info.plist')
+  check(`${c.id}: names: the bundle, its CFBundleName, Source.txt and its page's title say ${NAME}`, () => {
+    names(c.payload, NAME)
+    names(plistValue(plist, 'CFBundleName'), NAME)
+    // Source.txt's first line is the product's name; the rest holds the repository's address, an id.
+    names(readFileSync(join(payload, 'Contents/Resources/Licenses/Source.txt'), 'utf8').split('\n')[0], NAME)
+    return names(readFileSync(join(payload, 'Contents/Resources/webapp/index.html'), 'utf8').match(/<title>[^<]*<\/title>/)?.[0] ?? 'no <title>', NAME)
+  })
+  if (c.id === 'au')
+    check('au: names: the AU says the product name, its description no old name', () =>
+      `${names(plistValue(plist, 'AudioComponents:0:name'), NAME)} · ${names(plistValue(plist, 'AudioComponents:0:description'))}`)
   check(`${c.id}: Info.plist says build ${BUILD.label}`, () => {
     const found = `${plistValue(plist, 'CFBundleShortVersionString')} (${plistValue(plist, 'CFBundleVersion')}) · ${plistValue(plist, 'DiceFxCommit')}`
     if (found !== BUILD.label) throw new Error(`the bundle is ${found}`)

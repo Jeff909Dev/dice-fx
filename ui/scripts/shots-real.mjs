@@ -35,13 +35,14 @@ import { STEP_RATE_BEATS } from "../../shared/contract.ts";
 import { auditPage } from "./audit.mjs";
 import { changes, GUARDED, hookLines, USER_LOGS, LOG_FILE, logProblems, NO_AUDIO_SETTINGS, PAIRS, presetControls, RANGE, savedOnQuit, screenWatch, SETTINGS_FILE, stepsSource } from "./shots-real-lib.mjs";
 import { busyPerFrame, diceFxSteps, frameStats, stepLag, testKit } from "./shots-real-steps.mjs";
+import { NAME } from "../../shared/product.mjs";
 
 const DRY = process.argv.includes("--dry-run");
 const uiRoot = fileURLToPath(new URL("..", import.meta.url));
 const repo = join(uiRoot, "..");
 const outDir = join(uiRoot, "shots-real");
 const APP = bundles(false).app;
-const BIN = join(APP, "Contents/MacOS/Dice FX");
+const BIN = join(APP, `Contents/MacOS/${NAME}`);
 const RUN_TIMEOUT_MS = 240_000;
 /** Longer than the steps take (about a minute): they stop it themselves before they quit. */
 const AUDIO_SECONDS = 180;
@@ -111,7 +112,7 @@ function run(argv) {
 /** Watches the user's screen against process `pid` (screenWatch); `onFault` runs at the first fault. */
 function watchScreen(pid, onFault) {
   const started = Date.now();
-  const watch = screenWatch(pid, "Dice FX", onFault);
+  const watch = screenWatch(pid, NAME, onFault);
   const watcher = spawn("osascript", ["-l", "JavaScript", "-e", SCREEN_WATCH, String(pid)], { stdio: ["ignore", "pipe", "pipe"] });
   let buffered = "";
   let errors = "";

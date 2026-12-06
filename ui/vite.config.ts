@@ -7,11 +7,13 @@ import { defineConfig } from "vitest/config";
 const uiRoot = fileURLToPath(new URL(".", import.meta.url));
 const sharedDir = fileURLToPath(new URL("../shared", import.meta.url));
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
+const product = JSON.parse(readFileSync(new URL("../shared/product.json", import.meta.url), "utf8")) as { name: string };
 
 export default defineConfig({
   // The engine serves ui/dist from the bundle root, so every asset URL is relative.
   base: "./",
-  plugins: [react(), tailwindcss()],
+  // index.html's title is shared/product.json's name, like everything else the page says.
+  plugins: [react(), tailwindcss(), { name: "product-name", transformIndexHtml: (html) => html.replaceAll("%PRODUCT_NAME%", product.name) }],
   define: { __DFX_VERSION__: JSON.stringify(version) },
   resolve: {
     alias: {

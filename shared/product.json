@@ -1,0 +1,6 @@
+{
+  "about": "The product's visible name, and the only place it lives (docs/architecture.md § Names). CMake, the build and installer scripts, the UI, the log folder and the demos all read `name`. To rename, change `name` and add the old one to `previous`. The visible-name checks then fail on any text that still says an old name, and the installer moves the Standalone's settings away from it. The installer finds old bundles by their bundle id, whatever their name. `neverSay` lists words that no visible text may say either: the dice, which no control uses any more. Nothing is ever moved from them. Internal ids never change, so saved sets keep loading: the codes Stpa and Dcfx, com.stepista.dicefx, DiceFx, dice-fx and dfx_.",
+  "name": "Effectista",
+  "previous": ["Dice FX"],
+  "neverSay": ["dice"]
+}
