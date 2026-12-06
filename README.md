@@ -2,7 +2,7 @@
 
 Turn a drum loop, bass line or synth part into a rhythmic variation. Effectista combines a seven-effect chain with an eight-lane step sequencer that runs in time with your DAW.
 
-[Download Effectista for macOS](https://github.com/Jeff909Dev/dice-fx/releases/latest) · VST3, Audio Unit and Standalone · Apple silicon and Intel · macOS 11 or later
+[Download Effectista for macOS](https://github.com/Jeff909Dev/effectista/releases/latest) · VST3, Audio Unit and Standalone · Apple silicon and Intel · macOS 11 or later
 
 <img src="docs/images/step.png" width="800" alt="STEP FX running a 32-step pattern, with the spectrum aligned to the playing grid column">
 
@@ -19,7 +19,7 @@ The editor opens at 864 × 448 and can shrink to 800 × 424. The 49 host paramet
 
 ## Install on macOS
 
-Download the `.pkg` from [Releases](https://github.com/Jeff909Dev/dice-fx/releases/latest).
+Download the `.pkg` from [Releases](https://github.com/Jeff909Dev/effectista/releases/latest).
 
 1. Open the Effectista installer (`.pkg`). It isn't signed, so macOS blocks it the first time: right-click the file, choose Open, then Open again. If it still won't open, go to **System Settings → Privacy & Security** and click **Open Anyway**. [Apple's instructions](https://support.apple.com/en-us/102445)
 2. Choose what to install (everything by default): the VST3, the AU and the Standalone app. It asks for your password.
@@ -33,8 +33,10 @@ To verify a download, put the package and `SHA256SUMS.txt` from the same release
 
 ```sh
 shasum -a 256 -c SHA256SUMS.txt
-gh attestation verify Effectista-*-macOS.pkg -R Jeff909Dev/dice-fx
+gh attestation verify Effectista-*-macOS.pkg -R Jeff909Dev/effectista
 ```
+
+Releases up to 1.0.1 were built before the repository took its current name. Verify them with `-R Jeff909Dev/dice-fx`.
 
 ## Uninstall
 

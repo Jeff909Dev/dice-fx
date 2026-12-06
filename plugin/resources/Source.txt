@@ -1,5 +1,5 @@
 {name}
 Copyright 2026 Jeff909Dev
-Source, notices and build instructions: https://github.com/Jeff909Dev/dice-fx
+Source, notices and build instructions: https://github.com/Jeff909Dev/effectista
 For the source of a released build, select the tag matching its version.
 JUCE is copyright Raw Material Software Limited. This software is based in part on the work of the Independent JPEG Group.
