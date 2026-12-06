@@ -36,7 +36,7 @@ DiceFxEditor::DiceFxEditor (DiceFxProcessor& p)
     : AudioProcessorEditor (&p), owner (p), webRoot (findWebRoot())
 {
     setResizable (true, true);
-    setResizeLimits (800, 424, 1600, 1000);
+    setResizeLimits (912, 424, 1600, 1000);
 
     if (! webRoot.isDirectory())
         owner.log ("editor: webapp not found next to " + juce::File::getSpecialLocation (juce::File::currentApplicationFile).getFullPathName());
@@ -79,7 +79,7 @@ DiceFxEditor::DiceFxEditor (DiceFxProcessor& p)
     addAndMakeVisible (*web);
     // The size last, once the web view exists, so resized() gives it the editor's bounds: a host
     // that opens the window at this size never resizes it, and the page stayed 0 by 0.
-    setSize (864, 448);
+    setSize (976, 448);
     const auto url = juce::WebBrowserComponent::getResourceProviderRoot();
     web->goToURL (url);
     owner.log ("editor: open " + url);

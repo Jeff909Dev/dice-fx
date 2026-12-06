@@ -7,7 +7,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-/** Dice FX. Its state lives in PluginState and its sound in Engine; processBlock resolves the
+/** The plugin. Its state lives in PluginState and its sound in Engine; processBlock resolves the
     transport (the host's or the internal clock) and feeds the spectrogram's analysers. */
 class DiceFxProcessor final : public juce::AudioProcessor
 {

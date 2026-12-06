@@ -7,6 +7,7 @@ import { resolvePreset } from "@shared/presets";
 import { describe, expect, it } from "vitest";
 import { changes, GUARDED, hookLines, USER_LOGS, LOG_FILE, logProblems, NO_AUDIO_SETTINGS, PAIRS, presetControls, RANGE, savedOnQuit, screenFaults, screenWatch, SETTINGS_FILE, stepsSource } from "./shots-real-lib.mjs";
 import { busyPerFrame, frameStats, stepLag } from "./shots-real-steps.mjs";
+import { NAME } from "../../shared/product.mjs";
 
 const presets = JSON.parse(readFileSync(fileURLToPath(new URL("../../shared/presets.json", import.meta.url)), "utf8"));
 
@@ -30,7 +31,7 @@ describe("the user's files", () => {
     expect(GUARDED.every((p) => !p.startsWith("/") && !p.startsWith("~"))).toBe(true);
   });
 
-  it("watch his log folder for the hook's own lines, not its hash: any Dice FX on the Mac (Live, auval) writes there", () => {
+  it("watch his log folder for the hook's own lines, not its hash: any copy of the plugin on the Mac (Live, auval) writes there", () => {
     expect(LOG_FILE.startsWith(`${USER_LOGS}/`)).toBe(true);
     expect(GUARDED).not.toContain(USER_LOGS);
     expect(hookLines("instance: AudioUnit in auvaltool\nprepare: 11025 Hz, 4096 samples\n")).toBe(0);
@@ -115,45 +116,45 @@ describe("the screen watch", () => {
   const editor = { pid: 100, name: "Editor" };
   const live = { pid: 200, name: "Live" };
 
-  it("faults when Dice FX is the frontmost app", () => {
-    expect(screenFaults(sample({ pid: PID, name: "Dice FX" }), PID, "Dice FX")).toEqual(["Dice FX became the frontmost app"]);
+  it("faults when the app is the frontmost one", () => {
+    expect(screenFaults(sample({ pid: PID, name: NAME }), PID, NAME)).toEqual([`${NAME} became the frontmost app`]);
   });
 
   it("faults on a window the user could see on any display, and on none that is transparent or off every display", () => {
     const window = { x: 200, y: 100, width: 1000, height: 668, alpha: 1 };
-    expect(screenFaults(sample(editor, [window]), PID, "Dice FX")).toEqual(["a Dice FX window showed on the user's screen at 200,100 1000x668"]);
-    expect(screenFaults(sample(editor, [{ ...window, x: 2000, y: 900 }]), PID, "Dice FX")).toHaveLength(1);
-    expect(screenFaults(sample(editor, [{ ...window, alpha: 0 }]), PID, "Dice FX")).toEqual([]);
-    expect(screenFaults(sample(editor, [{ ...window, x: -5000 }]), PID, "Dice FX")).toEqual([]);
-    expect(screenFaults(sample(editor), PID, "Dice FX")).toEqual([]);
+    expect(screenFaults(sample(editor, [window]), PID, NAME)).toEqual([`a ${NAME} window showed on the user's screen at 200,100 1000x668`]);
+    expect(screenFaults(sample(editor, [{ ...window, x: 2000, y: 900 }]), PID, NAME)).toHaveLength(1);
+    expect(screenFaults(sample(editor, [{ ...window, alpha: 0 }]), PID, NAME)).toEqual([]);
+    expect(screenFaults(sample(editor, [{ ...window, x: -5000 }]), PID, NAME)).toEqual([]);
+    expect(screenFaults(sample(editor), PID, NAME)).toEqual([]);
   });
 
   it("logs the frontmost app before the run and every change with its time, and stops the run at the first fault only", () => {
     const stops = [];
-    const watch = screenWatch(PID, "Dice FX", (f) => stops.push(f));
+    const watch = screenWatch(PID, NAME, (f) => stops.push(f));
     watch.add(sample(editor), 0);
     watch.add(sample(editor, [{ x: 0, y: 0, width: 10, height: 10, alpha: 0 }]), 100);
     watch.add(sample(live), 1500);
-    watch.add(sample({ pid: PID, name: "Dice FX" }), 2300);
-    watch.add(sample({ pid: PID, name: "Dice FX" }, [{ x: 0, y: 0, width: 10, height: 10, alpha: 1 }]), 2400);
+    watch.add(sample({ pid: PID, name: NAME }), 2300);
+    watch.add(sample({ pid: PID, name: NAME }, [{ x: 0, y: 0, width: 10, height: 10, alpha: 1 }]), 2400);
     watch.add(sample(editor), 2500);
     expect(watch.seen.samples).toBe(6);
     expect(watch.seen.frontBefore).toEqual({ at: 0, name: "Editor" });
     expect(watch.seen.frontChanges).toEqual([
       { at: 1500, name: "Live" },
-      { at: 2300, name: "Dice FX" },
+      { at: 2300, name: NAME },
       { at: 2500, name: "Editor" },
     ]);
     expect(watch.seen.faults).toEqual([
-      { at: 2300, fault: "Dice FX became the frontmost app" },
-      { at: 2400, fault: "a Dice FX window showed on the user's screen at 0,0 10x10" },
+      { at: 2300, fault: `${NAME} became the frontmost app` },
+      { at: 2400, fault: `a ${NAME} window showed on the user's screen at 0,0 10x10` },
     ]);
-    expect(stops).toEqual(["Dice FX became the frontmost app"]);
+    expect(stops).toEqual([`${NAME} became the frontmost app`]);
   });
 
   it("keeps quiet while the user's own apps take turns in front", () => {
     const stops = [];
-    const watch = screenWatch(PID, "Dice FX", (f) => stops.push(f));
+    const watch = screenWatch(PID, NAME, (f) => stops.push(f));
     for (const [i, front] of [editor, live, editor].entries()) watch.add(sample(front), i * 1000);
     expect(watch.seen.faults).toEqual([]);
     expect(stops).toEqual([]);

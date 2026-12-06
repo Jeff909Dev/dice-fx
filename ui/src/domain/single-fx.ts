@@ -2,7 +2,7 @@
 // SINGLE_FX_SPECS, how its value reads (by its spec's unit, with FILTER's cutoff and PAN's side as
 // the exceptions), and what it does, for its tooltip.
 
-import { SINGLE_FX_KINDS, SINGLE_FX_SPECS, type SingleFxKind, type SingleParamId, type Unit } from "@shared/contract";
+import { DELAY_TIMES, SINGLE_FX_KINDS, SINGLE_FX_SPECS, type SingleFxKind, type SingleParamId, type Unit } from "@shared/contract";
 
 export type KnobSlot = "amount" | "a" | "b";
 export const KNOB_SLOTS: readonly KnobSlot[] = ["amount", "a", "b"];
@@ -18,7 +18,7 @@ export type KnobModel = {
   defaultValue: number;
   /** The knob's quantum; undefined is continuous (the knob takes 1/1000 of the range). */
   step: number | undefined;
-  /** The arc grows from the top: the default sits in the middle of the range, where the knob does nothing. */
+  /** The arc grows from the top: the default sits in the middle of the range, where the knob does nothing. A note value never does. */
   bipolar: boolean;
   /** The value inside the dial, five characters at most. */
   dial: (value: number) => string;
@@ -31,6 +31,8 @@ export type KnobModel = {
 /** A real minus sign, a plus on the positive side, nothing on zero. */
 const signed = (n: number) => (n === 0 ? "0" : `${n > 0 ? "+" : "−"}${Math.abs(n)}`);
 const pct = (v: number) => Math.round(v * 100);
+/** DELAY's TIME: the note its index names. */
+const note = (v: number) => DELAY_TIMES[Math.min(DELAY_TIMES.length - 1, Math.max(0, Math.round(v)))]!.label;
 
 /** How a value of each unit reads, in the dial and spelled out. */
 const UNIT_TEXT: Record<Unit, { dial: (v: number) => string; text: (v: number) => string }> = {
@@ -40,6 +42,7 @@ const UNIT_TEXT: Record<Unit, { dial: (v: number) => string; text: (v: number) =
   ct: { dial: (v) => signed(Math.round(v)), text: (v) => `${signed(Math.round(v))} ct` },
   x: { dial: (v) => v.toFixed(2), text: (v) => `${v.toFixed(2)}×` },
   dB: { dial: (v) => signed(Math.round(v * 10) / 10), text: (v) => `${signed(Math.round(v * 10) / 10)} dB` },
+  note: { dial: note, text: (v) => `${note(v)} note` },
 };
 
 /** dsp::knobQ for the low-pass: the knob goes through 1 - (1 - x)^1.5 before the sweep (contract.ts § SINGLE, filter). */
@@ -47,7 +50,7 @@ const LOW_PASS_Q = 1.5;
 
 /**
  * FILTER's cutoff in Hz, as the engine works it out: below 0 a low-pass from 20 kHz down to 200 Hz,
- * above 0 a high-pass from 20 Hz up to 5 kHz (Dice FX has no LOW CUT), both exponential. Null at
+ * above 0 a high-pass from 20 Hz up to 5 kHz (this plugin has no LOW CUT), both exponential. Null at
  * 0, where the filter is off.
  */
 export function filterCutoffHz(amount: number): number | null {
@@ -93,6 +96,7 @@ export const KIND_DOES: Record<SingleFxKind, string> = {
   filter: "Left of centre a low-pass, right a high-pass; off in the middle",
   punch: "Shapes the hits: right for harder attacks, left for softer ones",
   pan: "Places the track left or right",
+  delay: "Echoes the track in time with the song; the echoes ring on when the knob drops",
   verb: "Adds the reverb to the track",
 };
 
@@ -104,6 +108,7 @@ const MODIFIER_DOES: Record<SingleFxKind, { a: string; b: string }> = {
   filter: { a: "Resonance at the cutoff", b: "Moves the cutoff up and down once a bar, in time with the song" },
   punch: { a: "How fast the hits are caught: left slower, right faster", b: "Right for longer tails, left for shorter ones" },
   pan: { a: "Stereo width: 0 is mono, 1 as it comes, 2 twice as wide", b: "Pans left and right once a bar, in time with the song" },
+  delay: { a: "The echo's length in notes, in time with the song", b: "How many repeats: each one darker than the last" },
   verb: { a: "The room's size", b: "How fast the highs fade in the tail" },
 };
 
@@ -120,7 +125,7 @@ export function knobModel(kind: SingleFxKind, slot: KnobSlot): KnobModel {
     max: spec.max,
     defaultValue: spec.default,
     step: spec.step > 0 ? spec.step : undefined,
-    bipolar: spec.min < spec.default && spec.default < spec.max && spec.default === (spec.min + spec.max) / 2,
+    bipolar: spec.unit !== "note" && spec.min < spec.default && spec.default < spec.max && spec.default === (spec.min + spec.max) / 2,
     dial: text.dial,
     text: text.text,
     hint: slot === "amount" ? KIND_DOES[kind] : MODIFIER_DOES[kind][slot],

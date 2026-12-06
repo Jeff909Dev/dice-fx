@@ -1,7 +1,7 @@
-// DiceFxHostCheck: loads the built Dice FX.vst3 the way a DAW does and checks what Live relies on.
+// DiceFxHostCheck: loads the built VST3 the way a DAW does and checks what Live relies on.
 // npm run host:check builds and runs it (plugin/scripts/host-check.mjs, which draws the table).
 //
-//   DiceFxHostCheck <Dice FX.vst3> <shared/golden/params.json>
+//   DiceFxHostCheck <name>.vst3 <shared/golden/params.json>
 //
 // It hosts through JUCE's headless VST3 format: the hosted instance has no editor (createEditor
 // returns nullptr), so no window can exist, and the last check counts this process's windows.
@@ -77,7 +77,7 @@ struct Config
     juce::String name() const { return juce::String (rate / 1000.0, 1) + " kHz · " + juce::String (block); }
 };
 
-/** A Dice FX instance as a DAW holds it: loaded from the bundle, its buses on, prepared, on a transport. */
+/** A plugin instance as a DAW holds it: loaded from the bundle, its buses on, prepared, on a transport. */
 struct Hosted
 {
     std::unique_ptr<juce::AudioPluginInstance> plugin;
@@ -111,7 +111,7 @@ struct Hosted
             plugin->releaseResources();
     }
 
-    /** The host's parameter for a Dice FX id: JUCE's VST3 wrapper gives each id this ParamID. */
+    /** The host's parameter for one of the plugin's ids: JUCE's VST3 wrapper gives each id this ParamID. */
     juce::AudioProcessorParameter* param (const juce::String& id) const
     {
         const auto vstId = juce::String (juce::VST3ClientExtensions::convertJuceParameterId (id, true));
@@ -210,7 +210,7 @@ juce::String describe (const std::vector<double>& v)
 }
 
 // ==============================================================================
-// The state as the host keeps it: VST3PluginState > IComponent (base64) holds Dice FX's own
+// The state as the host keeps it: VST3PluginState > IComponent (base64) holds the plugin's own
 // state, the APVTS tree as XML with the step grid as JSON in its `grid` property.
 
 std::unique_ptr<juce::XmlElement> pluginXml (const juce::MemoryBlock& hostState)
@@ -223,7 +223,7 @@ std::unique_ptr<juce::XmlElement> pluginXml (const juce::MemoryBlock& hostState)
     return juce::AudioProcessor::getXmlFromBinary (block.getData(), (int) block.getSize());
 }
 
-/** The host's state with Dice FX's grid replaced: what a Live set saved with that grid carries. */
+/** The host's state with the plugin's grid replaced: what a Live set saved with that grid carries. */
 juce::MemoryBlock withGrid (const juce::MemoryBlock& hostState, const juce::String& grid)
 {
     auto head = juce::AudioProcessor::getXmlFromBinary (hostState.getData(), (int) hostState.getSize());

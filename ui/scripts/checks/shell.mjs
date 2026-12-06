@@ -6,6 +6,11 @@
  * As a module, shellChecks runs inside shots.mjs.
  */
 
+import { readFileSync } from "node:fs";
+
+/** The factory presets' names, in the menu's order (shared/presets.json). */
+const PRESET_NAMES = JSON.parse(readFileSync(new URL("../../../shared/presets.json", import.meta.url), "utf8")).presets.map((p) => p.name);
+
 /** The header and the footer hold every control, whole, from the minimum width to the maximum. */
 async function widths(page, check, MIN_VIEWPORT) {
   const overflows = [];
@@ -38,7 +43,11 @@ export async function shellChecks({ openPage, baseUrl, check, settle, VIEWPORT, 
   // The preset menu loads a preset and names it; the menu lists every factory preset.
   await page.getByRole("button", { name: "Preset" }).click();
   const options = await page.getByRole("option").allTextContents();
-  check("the preset menu lists the five factory presets, INIT first", options.length === 5 && options[0]?.includes("INIT"), options.join(" | "));
+  check(
+    `the preset menu lists the ${PRESET_NAMES.length} factory presets in order, INIT first`,
+    options.length === PRESET_NAMES.length && options.every((o, i) => o.includes(PRESET_NAMES[i])) && options[0]?.includes("INIT"),
+    options.join(" | "),
+  );
   await page.getByRole("option", { name: "FILTER RIDE" }).click();
   check("choosing a preset loads it", (await page.getByRole("button", { name: "Preset" }).getAttribute("aria-label")) === "Preset: FILTER RIDE");
 

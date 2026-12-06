@@ -68,9 +68,9 @@ struct Plugin
     DiceFxProcessor& operator*() { return *processor; }
     DiceFxProcessor* operator->() { return processor.get(); }
 
-    /** A host parameter in its spec's units, as automation sets it. */
+    /** A host parameter in its spec's units, as automation sets it. An unknown id fails the test. */
     Plugin& set (const std::string& id, double value);
-    /** The value the audio thread reads for it. */
+    /** The value the audio thread reads for it; an unknown id fails the test and reads NaN. */
     float raw (const std::string& id);
     /** step.setGrid: the steps of each row ("gate" -> mask), the rate and the step count. */
     Plugin& grid (const dfx::StepFx& fx);

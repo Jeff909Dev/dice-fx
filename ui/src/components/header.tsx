@@ -15,7 +15,7 @@ import { IconPlay, IconStop } from "./icons";
 const MODE_OPTIONS = MODES.map((m) => ({
   value: m,
   label: MODE_LABELS[m],
-  title: m === "single" ? "SINGLE: seven effects in series, PITCH to VERB" : "STEP FX: the step grid on the incoming audio, in time with the song",
+  title: m === "single" ? "SINGLE: the effects in series, PITCH to VERB" : "STEP FX: the step grid on the incoming audio, in time with the song",
 }));
 
 /** The preset menu: each factory preset, the loaded one marked "*" once a knob moved it. */

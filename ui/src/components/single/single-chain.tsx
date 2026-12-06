@@ -11,7 +11,7 @@ const MAIN_SIZE = 56;
 const MODIFIER_SIZE = 40;
 
 /**
- * SINGLE: seven effects in series, left to right in the order the sound goes through
+ * SINGLE: the effects in series, left to right in the order the sound goes through
  * them. Each effect is a unit: its name on its on/off, its main knob, and its two modifiers. An
  * effect that is off dims and keeps every control turning.
  */

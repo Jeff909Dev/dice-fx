@@ -1,10 +1,12 @@
 #pragma once
 
-// Test-only pan and reverb reference functions.
+// Test-only pan, delay and reverb reference functions.
 
 #include "Dsp.h"
 
 #include <juce_dsp/juce_dsp.h>
+
+#include <vector>
 
 namespace reference
 {
@@ -39,6 +41,46 @@ inline void pan (dsp::Smoothed& pan, float& l, float& r)
     l *= gl;
     r *= gr;
 }
+
+/** SINGLE's DELAY at a steady tempo (contract.ts § SINGLE, delay): a ring of exactly `samples`,
+    so what it reads before it writes went in that many samples ago. Each sample sends on * amount
+    of the input in, and adds on * what it read; what goes back in is 0.9 FEEDBACK of what it read
+    through a one-pole low-pass at 4 kHz. `on` fades in from 0 through its 20 ms smoother, as a
+    chain that starts does. */
+struct Delay
+{
+    std::vector<float> ring[2];
+    int write = 0;
+    float send = 0, feedback = 0, damp = 0, low[2] {};
+    dsp::Smoothed on;
+
+    void prepare (double sampleRate, int samples, float amount, float fb)
+    {
+        for (auto& r : ring)
+            r.assign ((size_t) samples, 0.0f);
+        write = 0;
+        send = amount;
+        feedback = 0.9f * fb;
+        damp = (float) (1.0 - std::exp (-2.0 * dsp::kPi * 4000.0 / sampleRate));
+        on.prepare (sampleRate, 0.020);
+        on.value = 0;
+        on.target = 1;
+    }
+
+    void process (float& l, float& r)
+    {
+        const float o = on.next();
+        float* side[] { &l, &r };
+        for (int c = 0; c < 2; ++c)
+        {
+            const float y = ring[c][(size_t) write];
+            low[c] += damp * (y - low[c]);
+            ring[c][(size_t) write] = o * send * *side[c] + feedback * low[c];
+            *side[c] += o * y;
+        }
+        write = (write + 1) % (int) ring[0].size();
+    }
+};
 
 /** AudioEngine::processChunk's shared reverb: 100 % wet on the send bus, returned into the sum. */
 inline void reverbReturn (juce::dsp::Reverb& reverb, float* sendL, float* sendR, int n)

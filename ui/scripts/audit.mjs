@@ -1,5 +1,5 @@
 /**
- * Design audit for Dice FX. Runs inside the page (page.evaluate). Measures the design
+ * Design audit for the UI. Runs inside the page (page.evaluate). Measures the design
  * rules on the rendered DOM, never on class names: Stepista's amber budget is "visible amber nodes
  * by computed style", the canvases must map 1:1 to device pixels, controls sit on the 4 px grid,
  * text keeps its contrast, nothing in the header, the main area or the footer is clipped, and no

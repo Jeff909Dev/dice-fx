@@ -1,4 +1,4 @@
-# Dice FX implementation notes
+# Implementation notes
 
 ## WebKit inside a plugin
 
@@ -14,6 +14,7 @@
 
 - **Live as an AU never says it plays.** A ppq that advances by exactly one block counts as playing (`PluginProcessor::processBlock`).
 - **Hosts save from any thread.** `getStateInformation` must be safe from any thread, and `setStateInformation` applies the state on the message thread.
+- **A state without a parameter keeps the old value.** `AudioProcessorValueTreeState::replaceState` leaves a parameter the new tree has no child for at the value it had. A state saved before DELAY existed has no `delay.*`, so `PluginState::restore` adds each missing parameter at its default first.
 - **The AU registrar caches.** After installing an AU, quit `AudioComponentRegistrar` so hosts see the new one. The installer's postinstall does it.
 - **Installer overlays payloads.** Files left from an older bundle stay inside the new one and break its signature seal. Each preinstall removes the previous bundle and the console user's development copy.
 - **Never trust "it compiles".** Golden fixtures keep the engine and the mock in sync. A rule that lives twice gets a golden file before it gets a second implementation.

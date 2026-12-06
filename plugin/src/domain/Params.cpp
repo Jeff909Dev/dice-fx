@@ -19,6 +19,7 @@ const std::array<SingleSpec, kSingleKinds> kSingleSpecs { {
     { "filter", "FILTER", { "FILTER", -1, 1, 0, Unit::bipolar, 0 }, { "RESO", 0, 1, 0, Unit::percent, 0 }, { "MOTION", 0, 1, 0, Unit::percent, 0 } },
     { "punch", "PUNCH", { "PUNCH", -1, 1, 0, Unit::bipolar, 0 }, { "SPEED", 0, 1, 0.5, Unit::percent, 0 }, { "SUSTAIN", -1, 1, 0, Unit::bipolar, 0 } },
     { "pan", "PAN", { "PAN", -1, 1, 0, Unit::bipolar, 0 }, { "WIDTH", 0, 2, 1, Unit::times, 0 }, { "AUTO", 0, 1, 0, Unit::percent, 0 } },
+    { "delay", "DELAY", { "DELAY", 0, 1, 0, Unit::percent, 0 }, { "TIME", 0, (double) kDelayTimes.size() - 1, 3, Unit::note, 1 }, { "FEEDBACK", 0, 1, 0.4, Unit::percent, 0 } },
     { "verb", "VERB", { "VERB", 0, 1, 0, Unit::percent, 0 }, { "SIZE", 0, 1, 0.72, Unit::percent, 0 }, { "DAMP", 0, 1, 0.45, Unit::percent, 0 } },
 } };
 
@@ -32,6 +33,7 @@ const char* unitId (Unit unit)
         case Unit::cents:     return "ct";
         case Unit::db:        return "dB";
         case Unit::times:     return "x";
+        case Unit::note:      return "note";
     }
     return "%";
 }
@@ -116,6 +118,22 @@ namespace
         return p;
     }
 
+    /** A SINGLE kind's on, amount, a and b. */
+    void addSingle (std::vector<ParamSpec>& out, SingleKind kind)
+    {
+        const auto& s = kSingleSpecs[(size_t) kind];
+        const std::string label = s.label;
+        out.push_back (boolean (singleId (kind, "on"), label + " ON", true));
+        out.push_back (knob (singleId (kind, "amount"), label, s.amount));
+        out.push_back (knob (singleId (kind, "a"), label + " " + s.a.label, s.a));
+        out.push_back (knob (singleId (kind, "b"), label + " " + s.b.label, s.b));
+    }
+
+    bool afterStep (SingleKind kind)
+    {
+        return std::find (kSingleKindsAfterStep.begin(), kSingleKindsAfterStep.end(), kind) != kSingleKindsAfterStep.end();
+    }
+
     std::vector<ParamSpec> buildParams()
     {
         std::vector<ParamSpec> out;
@@ -124,15 +142,8 @@ namespace
         out.push_back (knob ("output", "OUTPUT", { "OUTPUT", kOutputMinDb, kOutputMaxDb, 0, Unit::db, 0 }));
         out.push_back (boolean ("bypass", "BYPASS", false));
         for (size_t k = 0; k < kSingleSpecs.size(); ++k)
-        {
-            const auto& s = kSingleSpecs[k];
-            const std::string label = s.label;
-            const auto kind = (SingleKind) k;
-            out.push_back (boolean (singleId (kind, "on"), label + " ON", true));
-            out.push_back (knob (singleId (kind, "amount"), label, s.amount));
-            out.push_back (knob (singleId (kind, "a"), label + " " + s.a.label, s.a));
-            out.push_back (knob (singleId (kind, "b"), label + " " + s.b.label, s.b));
-        }
+            if (! afterStep ((SingleKind) k))
+                addSingle (out, (SingleKind) k);
         for (size_t k = 0; k < kStepSpecs.size(); ++k)
         {
             const auto& spec = kStepSpecs[k];
@@ -145,6 +156,8 @@ namespace
             if (spec.options > 0)
                 out.push_back (choice (stepId (kind, "option"), label + " " + labels.option, labels.options, spec.option));
         }
+        for (const auto kind : kSingleKindsAfterStep)
+            addSingle (out, kind);
         return out;
     }
 }
@@ -216,6 +229,7 @@ juce::String displayValue (const ParamSpec& spec, double value)
         case Unit::cents:     return signedText (value, 1) + " ct";
         case Unit::db:        return signedText (value, 1) + " dB";
         case Unit::times:     return juce::String (value, 2) + "x";
+        case Unit::note:      return kDelayTimes[(size_t) std::clamp ((int) std::floor (value + 0.5), 0, (int) kDelayTimes.size() - 1)].label;
     }
     return juce::String (value);
 }

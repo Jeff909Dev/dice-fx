@@ -12,7 +12,7 @@
  *
  * The app runs with a throwaway home (CFFIXED_USER_HOME): its settings, log and
  * WebKit data go there, and its settings name no audio device, so it opens none and never touches
- * the interface Live uses. the user's own Dice FX files are hashed before and after: any change fails
+ * the interface Live uses. The user's own files of the plugin are hashed before and after: any change fails
  * the run. The app never becomes the frontmost one nor shows a window: a watch samples the screen
  * every 100 ms, kills the app at the first sign of either, and logs every change of the frontmost
  * app with its time.
@@ -63,7 +63,7 @@ async function walk(path, visit) {
   for (const entry of (await readdir(path)).sort()) await walk(join(path, entry), visit);
 }
 
-/** the user's Dice FX files hashed (GUARDED), and the steps hook's lines in his log folder (USER_LOGS). */
+/** the user's files of the plugin hashed (GUARDED), and the steps hook's lines in his log folder (USER_LOGS). */
 async function userFiles() {
   const files = {};
   for (const rel of GUARDED)
@@ -252,7 +252,7 @@ async function rehearse(source, dir) {
   await server.listen();
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 864, height: 448 }, deviceScaleFactor: 2 });
+    const page = await browser.newPage({ viewport: { width: 976, height: 448 }, deviceScaleFactor: 2 });
     const consoleErrors = [];
     page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text()));
     page.on("pageerror", (e) => consoleErrors.push(String(e)));

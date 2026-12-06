@@ -1,4 +1,5 @@
 #include "Audio.h"
+#include "Test.h"
 
 #include "../src/bridge/Contract.h"
 
@@ -55,14 +56,19 @@ juce::Optional<juce::AudioPlayHead::PositionInfo> PlayHead::getPosition() const
 Plugin& Plugin::set (const std::string& id, double value)
 {
     auto* param = processor->state().apvts.getParameter (id);
-    jassert (param != nullptr);
-    param->setValueNotifyingHost (param->convertTo0to1 ((float) value));
+    if (param == nullptr)
+        fail (__FILE__, __LINE__, "no parameter " + id);
+    else
+        param->setValueNotifyingHost (param->convertTo0to1 ((float) value));
     return *this;
 }
 
 float Plugin::raw (const std::string& id)
 {
-    return processor->state().apvts.getRawParameterValue (id)->load();
+    const auto* value = processor->state().apvts.getRawParameterValue (id);
+    if (value == nullptr)
+        fail (__FILE__, __LINE__, "no parameter " + id);
+    return value != nullptr ? value->load() : std::nanf ("");
 }
 
 Plugin& Plugin::grid (const dfx::StepFx& fx)

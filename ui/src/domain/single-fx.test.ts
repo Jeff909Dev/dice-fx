@@ -18,14 +18,28 @@ describe("the SINGLE chain's knobs", () => {
   });
 
   it("lists the chain in signal order, each kind with its main knob and the two modifiers the contract names", () => {
-    expect(Object.keys(CHAIN_KNOBS)).toEqual(["pitch", "drive", "crush", "filter", "punch", "pan", "verb"]);
+    expect(Object.keys(CHAIN_KNOBS)).toEqual(["pitch", "drive", "crush", "filter", "punch", "pan", "delay", "verb"]);
     const modifiers = SINGLE_FX_KINDS.map((k) => `${CHAIN_KNOBS[k].a.label}/${CHAIN_KNOBS[k].b.label}`);
-    expect(modifiers).toEqual(["FINE/MIX", "TONE/MIX", "RATE/MIX", "RESO/MOTION", "SPEED/SUSTAIN", "WIDTH/AUTO", "SIZE/DAMP"]);
+    expect(modifiers).toEqual(["FINE/MIX", "TONE/MIX", "RATE/MIX", "RESO/MOTION", "SPEED/SUSTAIN", "WIDTH/AUTO", "TIME/FEEDBACK", "SIZE/DAMP"]);
   });
 
   it("grows the arc from the middle exactly where the default sits there, the place the knob does nothing", () => {
     const bipolar = SINGLE_FX_KINDS.flatMap((k) => KNOB_SLOTS.filter((s) => CHAIN_KNOBS[k][s].bipolar).map((s) => `${k}.${s}`));
     expect(bipolar).toEqual(["pitch.amount", "pitch.a", "drive.a", "crush.a", "filter.amount", "punch.amount", "punch.a", "punch.b", "pan.amount", "pan.a"]);
+  });
+
+  it("never draws DELAY's TIME from the middle: its dotted 8th sits mid-range, but a note is no amount", () => {
+    const time = CHAIN_KNOBS.delay.a;
+    expect(time.defaultValue).toBe((time.min + time.max) / 2);
+    expect(time.bipolar).toBe(false);
+  });
+
+  it("reads DELAY's TIME as its note, 1/16 to 1/2, one note a step, the dotted 8th by default", () => {
+    const time = CHAIN_KNOBS.delay.a;
+    const notes = Array.from({ length: time.max - time.min + 1 }, (_, i) => time.dial(time.min + i));
+    expect(notes).toEqual(["1/16", "1/8T", "1/8", "3/16", "1/4", "3/8", "1/2"]);
+    expect([time.dial(time.defaultValue), time.text(time.defaultValue), time.text(1), time.step]).toEqual(["3/16", "3/16 note", "1/8T note", 1]);
+    expect([CHAIN_KNOBS.delay.amount.text(0.35), CHAIN_KNOBS.delay.b.dial(0.6)]).toEqual(["35 %", "60"]);
   });
 
   it("reads each value in its unit, with a real minus sign", () => {

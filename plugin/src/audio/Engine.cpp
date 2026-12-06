@@ -179,7 +179,7 @@ void Engine::chunk (float* left, float* right, int n, const Transport& transport
 
     float singleL[kChunk], singleR[kChunk];
     if (singleRuns)
-        single.process (dryL, dryR, shifts ? shiftedL : dryL, shifts ? shiftedR : dryR, sine, singleL, singleR, n);
+        single.process (dryL, dryR, shifts ? shiftedL : dryL, shifts ? shiftedR : dryR, sine, momentAt (delayed).beatsPerSample, singleL, singleR, n);
     else
     {
         std::copy_n (dryL, n, singleL);

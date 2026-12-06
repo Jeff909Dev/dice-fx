@@ -1,4 +1,4 @@
-// Dice FX bridge contract. Single source of truth for the JS <-> C++ seam and for every rule both
+// The bridge contract. Single source of truth for the JS <-> C++ seam and for every rule both
 // sides implement. The C++ side mirrors these shapes by hand (plugin/src/domain/Params.h,
 // StepFx.h, Spectrum.h, Presets.h and plugin/src/bridge/Contract.h); the mock engine in
 // ui/src/bridge/mock/ mirrors the engine. Any change here is a change to both sides, and
@@ -38,7 +38,7 @@ export const MODE_LABELS: Record<Mode, string> = { single: "SINGLE", step: "STEP
 export const MODE_XFADE_MS = 10;
 
 // ---------------------------------------------------------------------------------------------
-// SINGLE: seven effects in series. Each has a main knob
+// SINGLE: effects in series, in SINGLE_FX_KINDS order. Each has a main knob
 // (`amount`) and two modifiers (`a`, `b`). The modifier defaults give the base response.
 // A kind that is off passes its input untouched (with the plugin's constant latency, § Global).
 //
@@ -71,6 +71,19 @@ export const MODE_XFADE_MS = 10;
 //   Then the balance law at position p = clamp(amount + b * sin(2 pi phase), -1, 1):
 //   gainL = p > 0 ? cos(p pi / 2) : 1 and gainR = p < 0 ? cos(-p pi / 2) : 1. b = AUTO is the depth
 //   of that sine, one cycle per FX_LFO_BEATS (FX_LFO law below).
+// - delay: a tempo-synced stereo delay as an insert, L to L and R to R. It is a send: each sample
+//   sends amount * on * the signal (after PAN) into a line, and out = in + on * tap. Its echoes ring
+//   on after the knob drops (a dub throw), and DELAY 0 with an empty line leaves the signal
+//   bit-exact. a = TIME: the tap is DELAY_TIMES[a].beats at the tempo of the delayed timeline
+//   (§ Global), in whole samples. The line holds DELAY_MAX_SECONDS (TIME 1/2 down to 30 BPM);
+//   slower, the tap holds at the line's length. With no tempo it keeps the last. b = FEEDBACK: the
+//   line takes back DELAY_FEEDBACK * FEEDBACK of its tap through a one-pole low-pass at
+//   DELAY_DAMP_HZ, so the first echo is undamped and each repeat darker. A new time (TIME moved,
+//   the tempo changed) never jumps: the tap crossfades linearly to it over DELAY_XFADE_MS, and a
+//   change that arrives mid-fade waits for the fade to end. Off, once on's smoother falls under
+//   1e-4 (-80 dB, 184 ms later), the return stops and the line empties, so turning it on again never
+//   replays old echoes. A chain that starts (prepare, or back from STEP or BYPASS) has an empty
+//   line and fades on in from 0, so its first echo fades in too.
 // - verb: the shared reverb (juce::dsp::Reverb, 100 % wet, width 1) as an insert: out =
 //   in + amount * reverb(in).
 //   a = SIZE is roomSize and b = DAMP is damping.
@@ -81,13 +94,37 @@ export const MODE_XFADE_MS = 10;
 //
 // Every knob reaches its target through a 20 ms smoother.
 
-export const SINGLE_FX_KINDS = ["pitch", "drive", "crush", "filter", "punch", "pan", "verb"] as const;
+export const SINGLE_FX_KINDS = ["pitch", "drive", "crush", "filter", "punch", "pan", "delay", "verb"] as const;
 export type SingleFxKind = (typeof SINGLE_FX_KINDS)[number];
+/** SINGLE kinds added after the first release. PARAMS only appends, so their parameters follow STEP's (§ Host parameters). */
+export const SINGLE_KINDS_AFTER_STEP = ["delay"] as const satisfies readonly SingleFxKind[];
 /** One cycle of FILTER's MOTION and PAN's AUTO: a bar of 4/4. */
 export const FX_LFO_BEATS = 4;
 
-/** How a value reads: "%" shows 0..1 as 0..100 %; "bipolar" shows -1..+1 as -100..+100. */
-export type Unit = "%" | "bipolar" | "st" | "ct" | "dB" | "x";
+/** DELAY's TIME: each choice's label and its length in beats. TIME is an index into it. */
+export const DELAY_TIMES = [
+  { label: "1/16", beats: 0.25 },
+  { label: "1/8T", beats: 1 / 3 },
+  { label: "1/8", beats: 0.5 },
+  { label: "3/16", beats: 0.75 },
+  { label: "1/4", beats: 1 },
+  { label: "3/8", beats: 1.5 },
+  { label: "1/2", beats: 2 },
+] as const;
+/** The longest echo DELAY's line holds: TIME 1/2 at 30 BPM. */
+export const DELAY_MAX_SECONDS = 4;
+/** How long the tap takes to move to a new time. */
+export const DELAY_XFADE_MS = 20;
+/** The loop's gain at FEEDBACK 1, before the damping. */
+export const DELAY_FEEDBACK = 0.9;
+/** Where the one-pole on what the line takes back starts to cut. */
+export const DELAY_DAMP_HZ = 4000;
+
+/**
+ * How a value reads: "%" shows 0..1 as 0..100 %; "bipolar" shows -1..+1 as -100..+100; "note" is an
+ * index into DELAY_TIMES and reads as its label.
+ */
+export type Unit = "%" | "bipolar" | "st" | "ct" | "dB" | "x" | "note";
 
 export type KnobSpec = {
   label: string;
@@ -140,6 +177,12 @@ export const SINGLE_FX_SPECS: Record<SingleFxKind, SingleFxSpec> = {
     amount: { label: "PAN", min: -1, max: 1, default: 0, unit: "bipolar", step: 0 },
     a: { label: "WIDTH", min: 0, max: 2, default: 1, unit: "x", step: 0 },
     b: { label: "AUTO", min: 0, max: 1, default: 0, unit: "%", step: 0 },
+  },
+  delay: {
+    label: "DELAY",
+    amount: { label: "DELAY", min: 0, max: 1, default: 0, unit: "%", step: 0 },
+    a: { label: "TIME", min: 0, max: DELAY_TIMES.length - 1, default: 3, unit: "note", step: 1 },
+    b: { label: "FEEDBACK", min: 0, max: 1, default: 0.4, unit: "%", step: 0 },
   },
   verb: {
     label: "VERB",
@@ -285,7 +328,7 @@ export type StepGrid = {
 
 /**
  * The dice's role groups, which weigh the kinds it deals (STEP_DICE_WEIGHTS in
- * shared/step-fx.ts): the bass group never gets an echo or a verb. Dice FX does not know what the
+ * shared/step-fx.ts): the bass group never gets an echo or a verb. The plugin does not know what the
  * track plays, so the dice asks.
  */
 export const GROUP_IDS = ["drums", "bass", "music", "vocal", "fx"] as const;
@@ -319,7 +362,9 @@ export type GlobalParams = {
 // ---------------------------------------------------------------------------------------------
 // Host parameters (APVTS). Every knob, toggle and modifier, the mode, mix, output and bypass, and
 // each step row's on, amount and option. PARAMS lists them in the order they are added to the
-// layout, which is the host's parameter order: never reorder it or rename an id, only append.
+// layout, which is the host's parameter order: never reorder it or rename an id, only append. So
+// the order is the globals, the SINGLE kinds of the first release, the STEP rows, then the SINGLE
+// kinds added since (SINGLE_KINDS_AFTER_STEP), each kind's on, amount, a and b.
 // Every id has version hint 1. Values cross the bridge in the units of their spec (plain values):
 // a bool is 0 or 1, a choice its index.
 
@@ -340,27 +385,33 @@ function knobParam(id: ParamId, name: string, k: KnobSpec): ParamSpec {
   return { id, name, type: "float", min: k.min, max: k.max, default: k.default, step: k.step, unit: k.unit };
 }
 
+/** A SINGLE kind's on, amount, a and b. */
+function singleParams(kind: SingleFxKind): ParamSpec[] {
+  const spec = SINGLE_FX_SPECS[kind];
+  return [
+    { id: `${kind}.on`, name: `${spec.label} ON`, type: "bool", default: 1 },
+    knobParam(`${kind}.amount`, spec.label, spec.amount),
+    knobParam(`${kind}.a`, `${spec.label} ${spec.a.label}`, spec.a),
+    knobParam(`${kind}.b`, `${spec.label} ${spec.b.label}`, spec.b),
+  ];
+}
+
 function buildParams(): readonly ParamSpec[] {
+  const afterStep: readonly SingleFxKind[] = SINGLE_KINDS_AFTER_STEP;
   const out: ParamSpec[] = [
     { id: "mode", name: "MODE", type: "choice", choices: MODES.map((m) => MODE_LABELS[m]), default: 0 },
     { id: "mix", name: "MIX", type: "float", min: 0, max: 1, default: 1, step: 0, unit: "%" },
     { id: "output", name: "OUTPUT", type: "float", min: OUTPUT_DB.min, max: OUTPUT_DB.max, default: 0, step: 0, unit: "dB" },
     { id: "bypass", name: "BYPASS", type: "bool", default: 0 },
+    ...SINGLE_FX_KINDS.filter((kind) => !afterStep.includes(kind)).flatMap(singleParams),
   ];
-  for (const kind of SINGLE_FX_KINDS) {
-    const spec = SINGLE_FX_SPECS[kind];
-    out.push({ id: `${kind}.on`, name: `${spec.label} ON`, type: "bool", default: 1 });
-    out.push(knobParam(`${kind}.amount`, spec.label, spec.amount));
-    out.push(knobParam(`${kind}.a`, `${spec.label} ${spec.a.label}`, spec.a));
-    out.push(knobParam(`${kind}.b`, `${spec.label} ${spec.b.label}`, spec.b));
-  }
   for (const kind of STEP_FX_KINDS) {
     const spec = STEP_FX_SPECS[kind];
     out.push({ id: `step.${kind}.on`, name: `STEP ${spec.label} ON`, type: "bool", default: 1 });
     if (spec.amount) out.push({ id: `step.${kind}.amount` as ParamId, name: `STEP ${spec.label} ${spec.amount.label}`, type: "float", min: 0, max: 1, default: spec.amount.default, step: 0, unit: "%" });
     if (spec.options.length) out.push({ id: `step.${kind}.option` as ParamId, name: `STEP ${spec.label} ${spec.optionLabel ?? ""}`.trimEnd(), type: "choice", choices: spec.options, default: spec.option });
   }
-  return out;
+  return [...out, ...afterStep.flatMap(singleParams)];
 }
 
 /** Every host parameter, in host order. */

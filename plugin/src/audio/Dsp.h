@@ -2,7 +2,7 @@
 
 // Per-sample DSP blocks for the audio thread: the
 // smoother, the TPT state-variable filter, the transient shaper, the crusher, knobShape and each
-// lane FX knob's q. Dice FX's modifiers add the shaper's SPEED and SUSTAIN, the crusher's rate and
+// lane FX knob's q. This plugin's modifiers add the shaper's SPEED and SUSTAIN, the crusher's rate and
 // bits weighed apart, a TPT one-pole and a linear ramp. No allocation anywhere.
 
 #include <algorithm>

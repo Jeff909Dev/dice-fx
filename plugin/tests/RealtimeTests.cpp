@@ -24,8 +24,9 @@ namespace
             { "pitch.amount", 7 },    { "pitch.a", 13 },   { "pitch.b", 0.8 },  { "drive.amount", 0.6 },  { "drive.a", 0.4 },
             { "drive.b", 0.9 },       { "crush.amount", 0.4 }, { "crush.a", 0.3 }, { "crush.b", 0.7 },     { "filter.amount", -0.5 },
             { "filter.a", 0.4 },      { "filter.b", 0.6 }, { "punch.amount", 0.5 }, { "punch.a", 0.3 },    { "punch.b", 0.4 },
-            { "pan.amount", 0.3 },    { "pan.a", 1.4 },    { "pan.b", 0.5 },    { "verb.amount", 0.4 },   { "verb.a", 0.8 },
-            { "verb.b", 0.3 },        { "mix", 0.9 },      { "output", -3 },
+            { "pan.amount", 0.3 },    { "pan.a", 1.4 },    { "pan.b", 0.5 },    { "delay.amount", 0.5 },  { "delay.a", 2 },
+            { "delay.b", 0.6 },       { "verb.amount", 0.4 }, { "verb.a", 0.8 }, { "verb.b", 0.3 },     { "mix", 0.9 },
+            { "output", -3 },
         };
         return params;
     }

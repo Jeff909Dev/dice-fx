@@ -19,7 +19,7 @@ export const OLD_NAMES = [...PRODUCT.previous, ...PRODUCT.neverSay]
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /**
  * An old name however it is written: any case, its words joined by a space, a hyphen, an
- * underscore or nothing. "Dice FX" also catches "DICE FX", "dice-fx" and "DiceFX". Only whole
+ * underscore or nothing. "Old Name" also catches "OLD NAME", "old-name" and "OldName". Only whole
  * words count, and never one inside a dotted id: "dice" is not in "indices" nor in step.dice, the
  * command, which keeps its name.
  */

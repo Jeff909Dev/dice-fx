@@ -1,4 +1,5 @@
 import {
+  DELAY_TIMES,
   PARAMS,
   SINGLE_FX_KINDS,
   SPECTRUM_BANDS,
@@ -140,7 +141,7 @@ const sideDistance = (a: SpectrumFrame[], b: SpectrumFrame[]) =>
   a.reduce((d, f, n) => d + (f.output.side ?? []).reduce((e, x, k) => e + Math.abs(x - (b[n]!.output.side ?? [])[k]!), 0), 0);
 
 /** Each kind turned up enough that its modifiers have something to change. */
-const WORKING: Record<SingleFxKind, number> = { pitch: 7, drive: 0.7, crush: 0.6, filter: -0.5, punch: 0.8, pan: 0.6, verb: 0.5 };
+const WORKING: Record<SingleFxKind, number> = { pitch: 7, drive: 0.7, crush: 0.6, filter: -0.5, punch: 0.8, pan: 0.6, delay: 0.5, verb: 0.5 };
 
 describe("mock engine: the spectrogram", () => {
   it("draws the output as the input under BYPASS and with the chain at rest", () => {
@@ -188,6 +189,43 @@ describe("mock engine: the spectrogram", () => {
     expect(energy(up, "output", 30, 70)).toBeLessThan(energy(up, "input", 30, 70) - 10);
     const panned = bar(set(freshState(), { "pan.amount": 1 }));
     expect(energy(panned, "output", 30, 20000)).toBeCloseTo(energy(panned, "input", 30, 20000) - 6, 0);
+  });
+
+  it("repeats what DELAY sends a TIME later at the tempo: one frame thrown in comes back once", () => {
+    const fps = 30;
+    for (const [time, bpm] of [
+      [3, 124],
+      [6, 124],
+      [1, 90],
+    ] as const) {
+      const analyser = createMockAnalyser();
+      const throwOnce = (n: number) => set(freshState(), { "delay.amount": n === 0 ? 1 : 0, "delay.a": time, "delay.b": 0 });
+      const frames = Array.from({ length: 50 }, (_, n) => {
+        const state = throwOnce(n);
+        return analyser.frame({ ...state, transport: { ...state.transport, bpm } }, 4 + (n * bpm) / 60 / fps, true, 1 / fps);
+      });
+      const echoed = frames.flatMap((f, n) => (f.output.bands.some((db, k) => db !== f.input.bands[k]) ? [n] : []));
+      const seconds = (DELAY_TIMES[time].beats * 60) / bpm;
+      expect(echoed, `TIME ${DELAY_TIMES[time].label} at ${bpm}`).toHaveLength(1);
+      expect(Math.abs(echoed[0]! / fps - seconds)).toBeLessThanOrEqual(1 / fps);
+    }
+  });
+
+  it("lets DELAY's echoes ring on after its knob drops, darker each repeat, and forgets them when it turns off", () => {
+    const analyser = createMockAnalyser();
+    const thrown = set(freshState(), { "delay.amount": 1, "delay.b": 0.8 });
+    const dropped = set(thrown, { "delay.amount": 0 });
+    const off = set(dropped, { "delay.on": 0 });
+    const perFrame = 124 / 60 / 30;
+    const frames = Array.from({ length: 90 }, (_, n) => analyser.frame(n < 8 ? thrown : n < 70 ? dropped : off, 4 + n * perFrame, true, 1 / 30));
+    // The throw's echoes come back for seconds after the knob dropped.
+    const ringing = frames.slice(8, 70);
+    expect(energy(ringing, "output", 30, 20000)).toBeGreaterThan(energy(ringing, "input", 30, 20000) + 0.5);
+    // The highs fade faster than the lows: each repeat passes the one-pole once more.
+    const late = frames.slice(40, 70);
+    const over = (from: number, to: number) => energy(late, "output", from, to) - energy(late, "input", from, to);
+    expect(over(100, 1000)).toBeGreaterThan(over(6000, 16000) + 0.3);
+    for (const f of frames.slice(70)) expect(f.output.bands).toEqual(f.input.bands);
   });
 
   it("plays each STEP row on its painted steps while the transport plays, and the input as it is while it stops", () => {

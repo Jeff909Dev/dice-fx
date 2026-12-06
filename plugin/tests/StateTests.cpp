@@ -122,7 +122,7 @@ TEST_CASE ("state: the plugin state saves and restores every parameter, the grid
     // The audio thread's copy of the grid follows.
     CHECK_EQ (b.state.grid.read().row (StepKind::repeat).steps, (1u << 1) | (1u << 2));
 
-    // Not a Dice FX state: nothing changes.
+    // Not this plugin's state: nothing changes.
     const char junk[] = "not a state";
     CHECK (! b.state.restore (junk, sizeof junk));
     CHECK (b.state.view().mode == Mode::step);
@@ -144,6 +144,45 @@ TEST_CASE ("state: restoring a retired factory preset preserves the saved sound 
     CHECK_EQ (view.preset, std::string (kDefaultPreset));
     CHECK (view.presetModified);
     CHECK (view.single == host.state.view().single);
+}
+
+TEST_CASE ("state: a state saved before DELAY existed loads with DELAY at its defaults, whatever the instance had")
+{
+    // 1.0.x saved no delay.* parameters: its state is today's without them.
+    dfxtest::Host saver;
+    run (saver.state, json (R"({"type":"preset.load","name":"WARM GLUE"})"));
+    run (saver.state, json (R"({"type":"param.set","id":"output","value":-6})"));
+    const auto saved = saver.state.save();
+    const auto xml = juce::AudioProcessor::getXmlFromBinary (saved.getData(), (int) saved.getSize());
+    CHECK (xml != nullptr);
+    if (xml == nullptr)
+        return;
+    std::vector<juce::XmlElement*> delayParams;
+    for (auto* child : xml->getChildIterator())
+        if (child->getStringAttribute ("id").startsWith ("delay."))
+            delayParams.push_back (child);
+    CHECK_EQ (delayParams.size(), (size_t) 4);
+    for (auto* child : delayParams)
+        xml->removeChildElement (child, true);
+    juce::MemoryBlock older;
+    juce::AudioProcessor::copyXmlToBinary (*xml, older);
+
+    // An instance with its DELAY up, as a set playing a dub throw would have it.
+    dfxtest::Host host;
+    for (const auto* set : { R"({"type":"param.set","id":"delay.on","value":0})", R"({"type":"param.set","id":"delay.amount","value":0.8})",
+                             R"({"type":"param.set","id":"delay.a","value":6})", R"({"type":"param.set","id":"delay.b","value":0.9})" })
+        run (host.state, json (set));
+    CHECK (host.state.restore (older.getData(), (int) older.getSize()));
+    const auto view = host.state.view();
+    CHECK (view.single == findPreset ("WARM GLUE")->single);
+    CHECK_EQ (view.preset, std::string ("WARM GLUE"));
+    CHECK (! view.presetModified);
+    CHECK_NEAR (view.output, -6.0, 1e-6);
+    for (const char* id : { "delay.on", "delay.amount", "delay.a", "delay.b" })
+        if (const auto* spec = findParam (id); spec != nullptr)
+            CHECK_NEAR (raw (host.state, id), spec->def, 1e-6);
+        else
+            dfxtest::fail (__FILE__, __LINE__, std::string ("no parameter ") + id);
 }
 
 TEST_CASE ("state: host automation of every parameter reaches the page: the serial moves and EngineState shows the new value")
@@ -181,7 +220,7 @@ TEST_CASE ("state: host automation of every parameter reaches the page: the seri
             dfxtest::fail (__FILE__, __LINE__, spec.id + " shows " + std::to_string (value) + " after automation to " + std::to_string (want));
         ++moved;
     }
-    CHECK_EQ (moved, 49);
+    CHECK_EQ (moved, 53);
 }
 
 TEST_CASE ("state: transport.setPlaying and setBpm drive the internal clock, the tempo clamped to 40..240")

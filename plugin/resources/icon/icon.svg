@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- Dice FX app icon. Source of truth for plugin/resources/icon/icon-1024.png, icon-512.png, icon-32.png and icon-16.png (npm run icon).
+  <!-- The app icon. Source of truth for plugin/resources/icon/icon-1024.png, icon-512.png, icon-32.png and icon-16.png (npm run icon).
        The mark is mark.svg (DiceFxMark in ui/src/components/dice-fx-mark.tsx), scaled ×28 from its 20-unit viewBox:
        a frame around a dial, its pointer up and to the right, drawn in strokes.
        Tile on Apple's macOS icon grid: 824 px body, 100 px margin. -->

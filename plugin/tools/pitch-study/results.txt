@@ -1,4 +1,4 @@
-Dice FX pitch study, 48 kHz stereo, 384000 samples (8.0 s), process() blocks of 512
+Pitch study, 48 kHz stereo, 384000 samples (8.0 s), process() blocks of 512
 Decision rule and its revision: header of pitch_study.cpp. Rerun: plugin/tools/pitch-study/run.sh [wav candidates]
 LSD: 4096 Hann, hop 1024, 64 log bands 30 Hz..20 kHz, 6 bands hold no bin centre and are skipped; cells where the reference band is above -80 dB; floor -100 dB
 

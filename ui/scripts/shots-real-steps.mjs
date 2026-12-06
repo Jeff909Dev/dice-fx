@@ -7,7 +7,7 @@
  * Input is real: mouse events are AppKit events the app builds for itself and hands to its web view,
  * so a click goes through WebKit as a user's click would, while the app drops every mouse event macOS hands
  * it. The window is never key and nothing fakes it (isKeyWindow is never swizzled), so the page runs
- * unfocused, as Dice FX's window does in Live while the user works elsewhere: WebKit takes no mouse
+ * unfocused, as the plugin's window does in Live while the user works elsewhere: WebKit takes no mouse
  * moves and draws no hover, and every shot is taken at rest.
  *
  * Every phase records what it saw and goes on when one fails, so one run yields every number it
@@ -386,7 +386,7 @@ export async function diceFxSteps(t, config) {
   await t.wait(() => mode(), "the engine's first state");
   await document.fonts.ready;
   // The rest still measures and probes at a wrong size: the size goes to the report and fails the run there.
-  const sized = await t.resize(864, 448).then(
+  const sized = await t.resize(976, 448).then(
     () => null,
     (e) => String(e?.message ?? e),
   );
@@ -549,8 +549,8 @@ export async function diceFxSteps(t, config) {
     t.check("getStateInformation, a change, setStateInformation: every knob and the step grid back as saved", ok, { changed, differ, painted: `${t.painted().length} of ${before.painted.length}` });
   });
 
-  await t.phase("the minimum size, 800x424, in both modes", async () => {
-    await t.resize(800, 424);
+  await t.phase("the minimum size, 912x424, in both modes", async () => {
+    await t.resize(912, 424);
     await t.sleep(4500);
     await t.shoot("65-real-min-size-step");
     await t.click(t.button("SINGLE"));
@@ -562,7 +562,7 @@ export async function diceFxSteps(t, config) {
   });
 
   await t.phase("what a frame costs, measured as Chromium measures it", async () => {
-    await t.resize(864, 448);
+    await t.resize(976, 448);
     await t.sleep(1000);
     const busy = await t.mainThreadPerFrame(3000);
     t.report.frameTimes["main thread per animation frame, engine playing"] = busy;

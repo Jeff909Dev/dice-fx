@@ -2,6 +2,8 @@ import {
   PARAMS,
   SINGLE_FX_KINDS,
   SINGLE_FX_SPECS,
+  SINGLE_KINDS_AFTER_STEP,
+  SINGLE_SLOTS,
   STEP_AMOUNT_KINDS,
   STEP_FX_KINDS,
   STEP_FX_SPECS,
@@ -13,7 +15,26 @@ import { describe, expect, it } from "vitest";
 import { freshState, paramsOf } from "./bridge/mock";
 import { placeOf } from "./domain/params";
 
+/** The host's parameter order as 1.0 shipped it: a saved set and its automation find each by its index. */
+const FIRST_RELEASE_ORDER = [
+  "mode", "mix", "output", "bypass",
+  "pitch.on", "pitch.amount", "pitch.a", "pitch.b", "drive.on", "drive.amount", "drive.a", "drive.b",
+  "crush.on", "crush.amount", "crush.a", "crush.b", "filter.on", "filter.amount", "filter.a", "filter.b",
+  "punch.on", "punch.amount", "punch.a", "punch.b", "pan.on", "pan.amount", "pan.a", "pan.b",
+  "verb.on", "verb.amount", "verb.a", "verb.b",
+  "step.repeat.on", "step.repeat.option", "step.reverse.on", "step.tape.on", "step.tape.option", "step.gate.on", "step.gate.amount",
+  "step.filter.on", "step.filter.amount", "step.filter.option", "step.crush.on", "step.crush.amount",
+  "step.echo.on", "step.echo.amount", "step.echo.option", "step.verb.on", "step.verb.amount",
+];
+
 describe("contract", () => {
+  it("keeps every parameter of the first release at its index, and appends the kinds added since after STEP", () => {
+    const ids = PARAMS.map((p) => p.id);
+    expect(ids.slice(0, FIRST_RELEASE_ORDER.length)).toEqual(FIRST_RELEASE_ORDER);
+    expect(ids.slice(FIRST_RELEASE_ORDER.length)).toEqual(SINGLE_KINDS_AFTER_STEP.flatMap((k) => SINGLE_SLOTS.map((slot) => `${k}.${slot}`)));
+    expect(SINGLE_KINDS_AFTER_STEP).toEqual(["delay"]);
+  });
+
   it("lists exactly the STEP rows with an amount and with an option", () => {
     expect([...STEP_AMOUNT_KINDS]).toEqual(STEP_FX_KINDS.filter((k) => STEP_FX_SPECS[k].amount !== null));
     expect([...STEP_OPTION_KINDS]).toEqual(STEP_FX_KINDS.filter((k) => STEP_FX_SPECS[k].options.length > 0));

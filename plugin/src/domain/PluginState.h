@@ -1,6 +1,6 @@
 #pragma once
 
-// Everything Dice FX keeps: the host parameters (APVTS), the step grid, the preset and the internal
+// Everything the plugin keeps: the host parameters (APVTS), the step grid, the preset and the internal
 // clock. The bridge's commands land here (apply) and the EngineState is drawn from here (view).
 // It saves and restores the plugin's state. The audio thread reads only atomics: the APVTS's raw
 // values (params), the grid (grid) and the transport (transport).
@@ -80,7 +80,7 @@ public:
 
     /** Any thread: the APVTS state with the grid, the preset and the internal tempo. */
     juce::MemoryBlock save();
-    /** Message thread. False when the data is not a Dice FX state; nothing changes then. */
+    /** Message thread. False when the data is not this plugin's state; nothing changes then. */
     bool restore (const void* data, int size);
 
 private:

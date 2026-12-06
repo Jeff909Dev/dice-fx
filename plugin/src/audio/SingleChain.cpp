@@ -5,7 +5,9 @@ namespace dfx
 
 namespace
 {
-    constexpr int kPitch = 0, kDrive = 1, kCrush = 2, kFilter = 3, kPunch = 4, kVerb = 6;
+    constexpr int kPitch = (int) SingleKind::pitch, kDrive = (int) SingleKind::drive, kCrush = (int) SingleKind::crush;
+    constexpr int kFilter = (int) SingleKind::filter, kPunch = (int) SingleKind::punch, kDelay = (int) SingleKind::delay;
+    constexpr int kVerb = (int) SingleKind::verb;
     constexpr int kOn = 0, kAmount = 1, kA = 2, kB = 3;
 
     float shapedFilter (float f) { return f < 0 ? -dsp::knobShape (-f, dsp::knobQ::lowPass) : f; }
@@ -41,6 +43,17 @@ namespace
 
     /** x + w (wet - x), exactly the wet at 1. */
     float blend (float x, float wet, float w) { return w == 1.0f ? wet : x + w * (wet - x); }
+
+    /** DELAY's on, falling to 0 under this (-80 dB, 184 ms after the switch), is off: the 20 ms
+        smoother would take 2 s to land on 0, and an echo turned back on before that replayed. */
+    constexpr float kDelayOffBelow = 1e-4f;
+
+    /** DELAY's tap in samples: TIME's beats at the tempo, held inside a line of `length`. */
+    int tapFor (float time, double beatsPerSample, int length)
+    {
+        const auto& t = kDelayTimes[(size_t) std::clamp ((int) std::lround (time), 0, (int) kDelayTimes.size() - 1)];
+        return (int) std::clamp (std::round (t.beats / beatsPerSample), 1.0, (double) length - 1);
+    }
 }
 
 void SingleChain::prepare (double rate, const SingleControls& controls)
@@ -66,6 +79,14 @@ void SingleChain::prepare (double rate, const SingleControls& controls)
     reverbSize = t[kVerb][kA];
     reverbDamp = t[kVerb][kB];
     reverb.setParameters (reverbParameters (reverbSize, reverbDamp));
+    // DELAY: the longest tap and the sample being written. Until a tempo comes, the internal clock's.
+    length = (int) std::ceil (kDelayMaxSeconds * rate) + 1;
+    for (auto& side : line)
+        side.assign ((size_t) length, 0.0f);
+    lineEmpty = true;
+    fadeLength = std::max (1, (int) std::lround (kDelayXfadeMs * 0.001 * rate));
+    delayDamp = (float) (1.0 - std::exp (-2.0 * dsp::kPi * kDelayDampHz / rate));
+    wanted = tapFor (t[kDelay][kA], kInternalBpmDefault / (60.0 * rate), length);
     reset();
 }
 
@@ -85,6 +106,61 @@ void SingleChain::reset()
     shaper.fast = shaper.slow = 0;
     reverb.reset();
     reverbQuiet = true;
+    clearLine();
+    delayLow[0] = delayLow[1] = 0;
+    write = 0;
+    delay = fadeFrom = wanted;
+    fadeAt = fadeLength;
+    kind (SingleKind::delay).on.value = 0.0f;
+}
+
+void SingleChain::clearLine()
+{
+    if (lineEmpty)
+        return;
+    for (auto& side : line)
+        std::fill (side.begin(), side.end(), 0.0f);
+    lineEmpty = true;
+    delayLow[0] = delayLow[1] = 0;
+}
+
+void SingleChain::delayStep (float& l, float& r, float on, float send, float feedback)
+{
+    // Nothing in the line and nothing going in: the signal passes as it is.
+    const float in = on * send;
+    if (lineEmpty && in == 0.0f)
+        return;
+    // A new time: the tap fades to it from the old one, unless a fade is still on its way. An empty
+    // line has nothing to fade.
+    if (wanted != delay && fadeAt >= fadeLength)
+    {
+        fadeFrom = delay;
+        delay = wanted;
+        fadeAt = lineEmpty ? fadeLength : 0;
+    }
+    const auto back = [this] (int samples) { const int p = write - samples; return (size_t) (p < 0 ? p + length : p); };
+    const size_t at = back (delay);
+    float yl = line[0][at], yr = line[1][at];
+    if (fadeAt < fadeLength)
+    {
+        const size_t from = back (fadeFrom);
+        const float w = (float) (fadeAt + 1) / (float) (fadeLength + 1);
+        yl = line[0][from] + w * (yl - line[0][from]);
+        yr = line[1][from] + w * (yr - line[1][from]);
+        ++fadeAt;
+    }
+    // The tap goes back in through the one-pole, so the first echo is undamped and each repeat darker.
+    delayLow[0] += delayDamp * (yl - delayLow[0]);
+    delayLow[1] += delayDamp * (yr - delayLow[1]);
+    const float fb = (float) kDelayFeedback * feedback;
+    const float wl = in * l + fb * delayLow[0], wr = in * r + fb * delayLow[1];
+    line[0][(size_t) write] = wl;
+    line[1][(size_t) write] = wr;
+    lineEmpty = lineEmpty && wl == 0.0f && wr == 0.0f;
+    if (++write == length)
+        write = 0;
+    l += on * yl;
+    r += on * yr;
 }
 
 void SingleChain::setTargets (const SingleControls& controls)
@@ -124,8 +200,13 @@ void SingleChain::updateFilter (float f, float reso, float motion, float lfo)
 }
 
 void SingleChain::process (const float* dryL, const float* dryR, const float* shiftedL, const float* shiftedR, const float* lfo,
-                           float* outL, float* outR, int n)
+                           double beatsPerSample, float* outL, float* outR, int n)
 {
+    // Delay: TIME at this chunk's tempo; with none, the last one.
+    auto& echo = kind (SingleKind::delay);
+    if (beatsPerSample > 0)
+        wanted = tapFor (echo.a.target, beatsPerSample, length);
+
     // Verb: what each sample sends, and how much of the return it takes back.
     float sendL[kMaxChunk], sendR[kMaxChunk], verbOn[kMaxChunk];
     auto& verb = kind (SingleKind::verb);
@@ -255,6 +336,15 @@ void SingleChain::process (const float* dryL, const float* dryR, const float* sh
                 l = blend (l, wl * gl, on);
                 r = blend (r, wr * gr, on);
             }
+        }
+
+        // DELAY: a send into the line and its tap back on top. Off and faded out, the line empties.
+        {
+            const float on = echo.on.next(), send = echo.amount.next(), feedback = echo.b.next();
+            if (echo.on.target == 0.0f && on < kDelayOffBelow)
+                clearLine();
+            else
+                delayStep (l, r, on, send, feedback);
         }
 
         // VERB: scale the reverb return by the send amount.

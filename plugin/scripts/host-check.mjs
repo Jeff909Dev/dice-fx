@@ -2,7 +2,7 @@
 // npm run host:check: the plugin as a DAW sees it, with no window and without Ableton Live.
 //
 // 1. Builds the plugin (build-plugin.mjs) and DiceFxHostCheck, then loads the VST3 through JUCE's
-//    headless VST3 host at 44.1 and 48 kHz, in blocks of 512 and 333: the name, the 49 parameters
+//    headless VST3 host at 44.1 and 48 kHz, in blocks of 512 and 333: the name, every parameter
 //    against shared/golden/params.json, the reported latency against PITCH's and against where an
 //    impulse comes out (SINGLE at INIT, PITCH at +7 st, STEP), BYPASS through the host's bypass
 //    parameter, and a state round trip with the step grid (plugin/tools/host-check/HostCheck.cpp).

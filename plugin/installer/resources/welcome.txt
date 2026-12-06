@@ -1,6 +1,6 @@
 Welcome to {name}
 
-{name} processes incoming audio in two modes: a SINGLE chain of PITCH, DRIVE, CRUSH, FILTER, PUNCH, PAN and VERB, or STEP FX, a step grid of repeats, reverses, tape stops, gates, filters, crushes, echo and reverb throws in time with your song. A live spectrogram shows what each effect does to the sound.
+{name} processes incoming audio in two modes: a SINGLE chain of PITCH, DRIVE, CRUSH, FILTER, PUNCH, PAN, DELAY and VERB, or STEP FX, a step grid of repeats, reverses, tape stops, gates, filters, crushes, echo and reverb throws in time with your song. A live spectrogram shows what each effect does to the sound.
 
 This installer sets up {name} for every user of this Mac:
 

@@ -1,6 +1,7 @@
 // SINGLE (shared/contract.ts § SINGLE and § Global), through the real processor: the latency it
 // reports, INIT as the identity, each kind against the reference DSP (tests/reference/),
-// each modifier measured doing what its label says, MIX, OUTPUT, BYPASS and the mode switch.
+// each modifier measured doing what its label says, DELAY's echoes, MIX, OUTPUT, BYPASS and the
+// mode switch.
 
 #include "Audio.h"
 #include "Test.h"
@@ -31,6 +32,15 @@ namespace
             pan.snap (value);
             for (size_t i = 0; i < n; ++i)
                 reference::pan (pan, out.l[i], out.r[i]);
+            return out;
+        }
+        if (kind == "delay")
+        {
+            // At its defaults: TIME 3/16 at the tests' 124 BPM, FEEDBACK 0.4.
+            reference::Delay delay;
+            delay.prepare (kRate, (int) std::lround (0.75 * 60.0 / 124.0 * kRate), value, 0.4f);
+            for (size_t i = 0; i < n; ++i)
+                delay.process (out.l[i], out.r[i]);
             return out;
         }
         if (kind == "verb")
@@ -144,6 +154,7 @@ TEST_CASE ("single: at every modifier's default, each kind matches the reference
         { "filter", { -1, -0.6, -0.2, 0.3, 0.8, 1 } },
         { "punch", { -1, -0.5, 0.5, 1 } },
         { "pan", { -1, -0.4, 0.6, 1 } },
+        { "delay", { 0.2, 0.6, 1 } },
         { "verb", { 0.2, 0.6, 1 } },
     };
     const auto in = program (72000);
@@ -578,6 +589,200 @@ TEST_CASE ("single: OUTPUT is a gain in dB after the mix")
 }
 
 // ---------------------------------------------------------------------------------------------
+// DELAY
+
+namespace
+{
+    /** One sample at 1 on both sides at `at`, in `n` samples of silence. */
+    Stereo impulse (size_t n, size_t at)
+    {
+        Stereo s (n);
+        s.l[at] = s.r[at] = 1.0f;
+        return s;
+    }
+
+    /** Where the largest |sample| of the left side is in [from, to), and its value. */
+    std::pair<long, float> peak (const Stereo& x, long from, long to)
+    {
+        std::pair<long, float> best { from, 0.0f };
+        for (long i = from; i < to; ++i)
+            if (std::abs (x.l[(size_t) i]) > std::abs (best.second))
+                best = { i, x.l[(size_t) i] };
+        return best;
+    }
+
+    /** The largest |sample| of both sides over [from, to), leaving out the samples in `skip`. */
+    double loudestBut (const Stereo& x, long from, long to, const std::vector<long>& skip = {})
+    {
+        double worst = 0;
+        for (long i = from; i < to; ++i)
+            if (std::find (skip.begin(), skip.end(), i) == skip.end())
+                worst = std::max ({ worst, (double) std::abs (x.l[(size_t) i]), (double) std::abs (x.r[(size_t) i]) });
+        return worst;
+    }
+
+    /** TIME's index for each note. */
+    constexpr int k16th = 0, k8thTriplet = 1, kDotted8th = 3, kHalf = 6;
+}
+
+TEST_CASE ("single: DELAY 0 leaves the track bit-exact, at any TIME and FEEDBACK")
+{
+    const auto in = program (72000);
+    for (const auto& params : { std::map<std::string, double> { { "delay.a", k16th }, { "delay.b", 1 } },
+                                std::map<std::string, double> { { "delay.a", kHalf }, { "delay.b", 0 } } })
+    {
+        Plugin p;
+        for (const auto& [id, v] : params)
+            p.set (id, v);
+        p.prepare (kRate);
+        const auto out = p.play (in, kBlock, Timeline::at (124));
+        CHECK_EQ (maxDiffDb (out, in, p.latency(), 0, (long) in.size() - p.latency()), -400.0);
+    }
+}
+
+TEST_CASE ("single: DELAY's TIME is its note at the host's tempo: one impulse at DELAY 1 and FEEDBACK 0 comes back once, whole, that much later")
+{
+    struct Case
+    {
+        int time;
+        double bpm, beats;
+    };
+    // 1/2 at 20 BPM is 6 s, past the line's 4 s: it holds at 4 s.
+    for (const auto& c : std::vector<Case> { { k8thTriplet, 120, 1.0 / 3.0 }, { kDotted8th, 120, 0.75 }, { kDotted8th, 124, 0.75 },
+                                             { k16th, 97, 0.25 }, { kHalf, 120, 2 }, { kHalf, 20, 4.0 * 20.0 / 60.0 } })
+    {
+        const double want = c.beats * 60.0 / c.bpm * kRate;
+        const long at = 24000;
+        Plugin p;
+        p.set ("delay.amount", 1).set ("delay.b", 0).set ("delay.a", c.time).prepare (kRate);
+        const long l = p.latency(), n = at + l + (long) want + 4800;
+        const auto out = p.play (impulse ((size_t) n, (size_t) at), kBlock, Timeline::at (c.bpm));
+        const auto [where, level] = peak (out, at + l + 1, n);
+        const double rest = loudestBut (out, 0, n, { at + l, where });
+        report ("TIME " + std::to_string (c.time) + " at " + std::to_string ((int) c.bpm) + " BPM: echo " + std::to_string (where - at - l)
+                + " samples after the dry (" + std::to_string (want) + "), at " + std::to_string (level) + ", the rest under " + std::to_string (rest));
+        CHECK (std::abs ((double) (where - at - l) - want) <= 1.0);
+        CHECK_EQ (out.l[(size_t) (at + l)], 1.0f);
+        CHECK_NEAR (level, 1.0, 1e-6);
+        CHECK (rest < 1e-6);
+    }
+}
+
+TEST_CASE ("single: DELAY's FEEDBACK makes each repeat 0.9 FEEDBACK of the one before on a low tone, and the first echo whole")
+{
+    // A 100 Hz burst, two cycles: the 4 kHz one-pole on the feedback barely touches it (-0.003 dB).
+    const long at = 24000, burst = 960, every = 6000;   // TIME 1/16 at 120 BPM
+    Stereo in ((size_t) (at + 6 * every + 12000));
+    for (long i = 0; i < burst; ++i)
+    {
+        const double w = 0.5 - 0.5 * std::cos (2.0 * kPi * (double) i / burst);
+        in.l[(size_t) (at + i)] = in.r[(size_t) (at + i)] = (float) (0.5 * w * std::sin (2.0 * kPi * 100.0 * (double) i / kRate));
+    }
+    for (const double feedback : { 0.5, 1.0 })
+    {
+        Plugin p;
+        p.set ("delay.amount", 1).set ("delay.a", k16th).set ("delay.b", feedback).prepare (kRate);
+        const long l = p.latency();
+        const auto out = p.play (in, kBlock, Timeline::at (120));
+        std::vector<double> levels;
+        for (int k = 0; k <= 4; ++k)
+            levels.push_back (rmsDb (out.l, at + l + k * every - 240, at + l + k * every + burst + 240));
+        std::string line = "FEEDBACK " + std::to_string (feedback) + ": each repeat against the one before";
+        CHECK_NEAR (levels[1] - levels[0], 0.0, 0.01);
+        for (int k = 2; k <= 4; ++k)
+        {
+            line += " " + std::to_string (levels[(size_t) k] - levels[(size_t) k - 1]);
+            CHECK_NEAR (levels[(size_t) k] - levels[(size_t) k - 1], 20.0 * std::log10 (0.9 * feedback), 0.05);
+        }
+        report (line + " dB (" + std::to_string (20.0 * std::log10 (0.9 * feedback)) + ")");
+    }
+}
+
+TEST_CASE ("single: DELAY's first echo is undamped and each repeat darker: the highs fall against the lows at every pass")
+{
+    const long at = 24000, every = 6000;   // TIME 1/16 at 120 BPM
+    Plugin p;
+    p.set ("delay.amount", 1).set ("delay.a", k16th).set ("delay.b", 1).prepare (kRate);
+    const long l = p.latency();
+    const auto out = p.play (impulse ((size_t) (at + 5 * every), (size_t) at), kBlock, Timeline::at (120));
+    CHECK_EQ (out.l[(size_t) (at + l + every)], 1.0f);   // the first echo is the impulse itself
+    // The highs (8 to 16 kHz) against the lows (100 Hz to 1 kHz) of the dry impulse (k = 0) and of each echo.
+    std::vector<double> tilt;
+    for (int k = 0; k <= 3; ++k)
+    {
+        const auto power = powerSpectrum (out.l, at + l + k * every - 256, 9);
+        tilt.push_back (bandDb (power, kRate, 8000, 16000) - bandDb (power, kRate, 100, 1000));
+    }
+    report ("echoes 1/2/3 against the dry: highs over lows " + std::to_string (tilt[1] - tilt[0]) + " / " + std::to_string (tilt[2] - tilt[0]) + " / "
+            + std::to_string (tilt[3] - tilt[0]) + " dB");
+    CHECK_NEAR (tilt[1], tilt[0], 0.01);
+    CHECK (tilt[2] < tilt[1] - 5 && tilt[3] < tilt[2] - 5);
+}
+
+TEST_CASE ("single: DELAY rings on after its knob drops, and turned off, or with the chain stopped in STEP, it forgets its echoes")
+{
+    const long at = 24000, every = 6000;   // TIME 1/16 at 120 BPM, the loop at 0.9
+    struct Case
+    {
+        std::string name;
+        std::function<void (Plugin&)> stop, start;
+    };
+    const std::vector<Case> cases {
+        { "the knob down", [] (Plugin& p) { p.set ("delay.amount", 0); }, [] (Plugin& p) { p.set ("delay.amount", 1); } },
+        { "off", [] (Plugin& p) { p.set ("delay.on", 0); }, [] (Plugin& p) { p.set ("delay.on", 1); } },
+        { "STEP", [] (Plugin& p) { p.set ("mode", 1); }, [] (Plugin& p) { p.set ("mode", 0); } },
+    };
+    const auto play = [&] (const Case* c)
+    {
+        Plugin p;
+        p.set ("delay.amount", 1).set ("delay.a", k16th).set ("delay.b", 1).prepare (kRate, 64);
+        const long l = p.latency();
+        // On a block's edge between the first echo and the second; back 300 ms later.
+        const long stop = (at + l + every + every / 2) / 64 * 64, start = stop + 14400, n = start + 4 * every;
+        auto out = p.play (impulse ((size_t) n, (size_t) at), 64, Timeline::at (120), [&] (long s) {
+            if (c != nullptr && s == stop) c->stop (p);
+            if (c != nullptr && s == start) c->start (p);
+        });
+        return std::pair { std::move (out), start };
+    };
+    const auto [untouched, start] = play (nullptr);
+    const long n = (long) untouched.size();
+    for (const auto& c : cases)
+    {
+        const auto out = play (&c).first;
+        const double after = loudestBut (out, start, n);
+        report ("an impulse's echoes, then " + c.name + " for 300 ms and back: loudest sample after " + std::to_string (after));
+        if (c.name == "the knob down")
+        {
+            // Nothing new went in, and what was in rang on as if the knob had stayed.
+            CHECK_EQ (maxDiffDb (out, untouched, 0, 0, n), -400.0);
+            CHECK (after > 0.05);
+        }
+        else
+            CHECK (after < 1e-6);
+    }
+}
+
+TEST_CASE ("single: DELAY's time follows the host's tempo, its echoes moving with it")
+{
+    // TIME 1/8 at 120 BPM is 12000 samples; from sample 120000 the song plays at 100 BPM, 14400.
+    const long at = 24000, change = 120000;
+    Stereo in (240000);
+    for (long i = at; i < (long) in.size(); i += 24000)
+        in.l[(size_t) i] = in.r[(size_t) i] = 1.0f;
+    Plugin p;
+    p.set ("delay.amount", 1).set ("delay.a", 2).set ("delay.b", 0).prepare (kRate);
+    const long l = p.latency();
+    auto t = Timeline::at (120);
+    t.tempo (change, 100);
+    const auto out = p.play (in, kBlock, t);
+    const auto echoAfter = [&] (long dry) { return peak (out, dry + l + 1, dry + l + 20000).first - dry - l; };
+    report ("TIME 1/8: " + std::to_string (echoAfter (at)) + " samples at 120 BPM, " + std::to_string (echoAfter (192000)) + " at 100 BPM");
+    CHECK_EQ (echoAfter (at), 12000L);
+    CHECK_EQ (echoAfter (192000), 14400L);
+}
+
+// ---------------------------------------------------------------------------------------------
 // Nothing clicks
 
 namespace
@@ -623,6 +828,7 @@ TEST_CASE ("single: no toggle, mode switch, bypass or knob move clicks: no jump 
         { "filter on", { { "filter.amount", -0.7 }, { "filter.a", 0.8 } }, "filter.on", 0 },
         { "punch on", { { "punch.amount", 1 } }, "punch.on", 0 },
         { "pan on", { { "pan.amount", -1 } }, "pan.on", 0 },
+        { "delay on", { { "delay.amount", 1 } }, "delay.on", 0 },
         { "verb on", { { "verb.amount", 1 } }, "verb.on", 0 },
         { "mode", { { "drive.amount", 1 } }, "mode", 1 },
         { "bypass", { { "drive.amount", 1 } }, "bypass", 1 },
@@ -632,16 +838,64 @@ TEST_CASE ("single: no toggle, mode switch, bypass or knob move clicks: no jump 
         { "drive", {}, "drive.amount", 1 },
         { "filter", {}, "filter.amount", -1 },
         { "width", {}, "pan.a", 0 },
+        { "delay", {}, "delay.amount", 1 },
+        { "delay time", { { "delay.amount", 0.5 } }, "delay.a", 0 },
+        { "delay feedback", { { "delay.amount", 0.5 } }, "delay.b", 1 },
         { "pitch from 0 st", {}, "pitch.amount", 7 },
         { "pitch from 0 ct", {}, "pitch.a", 30 },
     };
     for (const auto& m : moves)
     {
-        const double from = m.params.count (m.id) ? m.params.at (m.id) : (double) dfx::findParam (m.id)->def;
+        const auto* spec = dfx::findParam (m.id);
+        if (spec == nullptr)
+        {
+            fail (__FILE__, __LINE__, "no parameter " + m.id);
+            continue;
+        }
+        const double from = m.params.count (m.id) ? m.params.at (m.id) : spec->def;
         const auto [near, elsewhere] = jumps (m.params, [&] (Plugin& p) { p.set (m.id, m.to); }, [&] (Plugin& p) { p.set (m.id, from); });
         if (near > elsewhere + 0.01)
             fail (__FILE__, __LINE__, m.name + " jumps " + std::to_string (near) + " where the sound moves " + std::to_string (elsewhere));
     }
+}
+
+TEST_CASE ("single: DELAY's first echo fades in, a TIME after it turns on or the chain comes back from STEP: no click there either")
+{
+    // A steady sine, DELAY 1 at TIME 1/16 (5806 samples at 124 BPM) and no feedback. Turned on
+    // again, an echo of what the line takes from then on would start mid-wave a TIME later.
+    const long echo = 5806;
+    for (const auto& [name, id] : { std::pair<std::string, std::string> { "on", "delay.on" }, std::pair<std::string, std::string> { "STEP", "mode" } })
+    {
+        Plugin p;
+        p.set ("delay.amount", 1).set ("delay.a", k16th).set ("delay.b", 0).prepare (kRate);
+        const auto in = sine (96000, 220, 0.5);
+        const auto out = p.play (in, 64, Timeline::at (124), [&] (long at) {
+            if (at == 24000) p.set (id, id == "mode" ? 1 : 0);
+            if (at == 48000) p.set (id, id == "mode" ? 0 : 1);
+        });
+        // Elsewhere: with the echo, and the dry alone after the switch until the first echo comes.
+        const double near = largestJump (out, 48000 + echo - 64, 48000 + echo + 2400);
+        const double elsewhere = std::max ({ largestJump (out, p.latency() + echo + 2400, 24000 - 64), largestJump (out, 48000 + 2400, 48000 + echo - 64),
+                                             largestJump (out, 48000 + echo + 2400, 96000) });
+        report ("DELAY back from " + name + ": the first echo moves " + std::to_string (near) + " a sample, the sound elsewhere " + std::to_string (elsewhere));
+        CHECK (near <= elsewhere + 0.01);
+    }
+}
+
+TEST_CASE ("single: a tempo change moves DELAY's time without a click: the echo crossfades over 20 ms")
+{
+    Plugin p;
+    p.set ("delay.amount", 0.5).set ("delay.b", 0.5).prepare (kRate);
+    const auto in = sine (144000, 220, 0.5);
+    auto t = Timeline::at (124);
+    t.tempo (48000, 128);
+    const auto out = p.play (in, 64, t);
+    // The tempo changes on the input's timeline: what plays hears it the latency later.
+    const long at = 48000 + p.latency();
+    const double near = largestJump (out, at - 64, at + 2400);
+    const double elsewhere = std::max (largestJump (out, 24000, at - 64), largestJump (out, at + 2400, 144000));
+    report ("124 to 128 BPM at DELAY 50 %: " + std::to_string (near) + " a sample at the change, " + std::to_string (elsewhere) + " elsewhere");
+    CHECK (near <= elsewhere + 0.01);
 }
 
 TEST_CASE ("single: the mode switch and BYPASS crossfade over 10 ms; BYPASS plays the input delayed, its tails cut")

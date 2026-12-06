@@ -2,10 +2,13 @@
 // its mid and its side, and what the current mode roughly does to them. It is a picture that moves with every knob and
 // modifier, not a model of the DSP: the engine measures the real thing (contract.ts § The
 // spectrogram). It keeps what a picture over time needs (the loop's recent frames, reverb tails,
-// the punch's slow envelope, the echo's sends), so tails ring, echoes repeat and a reversed run
+// the punch's slow envelope, the echoes' sends), so tails ring, echoes repeat and a reversed run
 // plays the frames before it backwards.
 
 import {
+  DELAY_DAMP_HZ,
+  DELAY_FEEDBACK,
+  DELAY_TIMES,
   FX_LFO_BEATS,
   SPECTRUM_BANDS,
   STEP_ECHO_TIME_BEATS,
@@ -137,17 +140,31 @@ function crushed(p: Bands, amount: number, rate: number): Bands {
   return out;
 }
 
-type SingleMemory = { slow: Bands; tail: Bands };
-
 /** A mid and its side, as power per band. */
 type Stereo = { mid: Bands; side: Bands };
 
+/** DELAY's line: what each frame sent, by the seconds the analyser had run. */
+type EchoLine = (Stereo & { t: number })[];
+type SingleMemory = { slow: Bands; tail: Bands; clock: number; echo: EchoLine };
+/** How far back DELAY's line reaches, and how many of its repeats the picture draws. */
+const ECHO_SECONDS = 12;
+const ECHO_REPEATS = 16;
+/** The one-pole on what DELAY feeds back, as power per band: each repeat passes it once more. */
+const ECHO_DAMP = CENTRES.map((hz) => 1 / (1 + (hz / DELAY_DAMP_HZ) ** 2));
+
+/** The frame of the line at or just before `t`; null before it starts. */
+function sentAt(line: EchoLine, t: number): Stereo | null {
+  for (let i = line.length - 1; i >= 0; i--) if (line[i]!.t <= t + 1e-9) return line[i]!;
+  return null;
+}
+
 /**
  * SINGLE's chain, in chain order, with each kind's two modifiers. The side keeps its share of the
- * mid through each kind until PAN, which scales it by WIDTH and pans both; VERB's tail is wide.
+ * mid through each kind until PAN, which scales it by WIDTH and pans both; DELAY repeats both;
+ * VERB's tail is wide.
  */
 function single(loop: Stereo, state: EngineState, ppq: number, dt: number, mem: SingleMemory): Stereo {
-  const { pitch, drive, crush, filter, punch, pan, verb } = state.single;
+  const { pitch, drive, crush, filter, punch, pan, delay, verb } = state.single;
   const p = loop.mid;
   const share = p.map((x, k) => loop.side[k]! / x);
   let out = p;
@@ -194,6 +211,29 @@ function single(loop: Stereo, state: EngineState, ppq: number, dt: number, mem: 
     const s = side.map((x) => x * pan.a * pan.a);
     side = out.map((m, k) => b2 * m + a2 * s[k]!);
     out = out.map((m, k) => a2 * m + b2 * s[k]!);
+  }
+  // DELAY: what it sends comes back TIME later at the tempo, each repeat DELAY_FEEDBACK * FEEDBACK
+  // lower and darker above DELAY_DAMP_HZ. It rings on after the knob drops; off, its line empties.
+  mem.clock += dt;
+  if (!delay.on) mem.echo.length = 0;
+  else {
+    const send = delay.amount * delay.amount;
+    mem.echo.push({ t: mem.clock, mid: out.map((x) => x * send), side: side.map((x) => x * send) });
+    while (mem.echo.length > 1 && mem.echo[0]!.t < mem.clock - ECHO_SECONDS) mem.echo.shift();
+    const time = (DELAY_TIMES[Math.round(delay.a)]!.beats * 60) / state.transport.bpm;
+    const echoes: Stereo = { mid: bands(), side: bands() };
+    for (let r = 1; r <= ECHO_REPEATS && r * time <= ECHO_SECONDS; r++) {
+      const back = sentAt(mem.echo, mem.clock - r * time);
+      if (!back) break;
+      const g = (DELAY_FEEDBACK * delay.b) ** (2 * r - 2);
+      for (let k = 0; k < SPECTRUM_BANDS; k++) {
+        const gk = g * ECHO_DAMP[k]! ** (r - 1);
+        echoes.mid[k]! += back.mid[k]! * gk;
+        echoes.side[k]! += back.side[k]! * gk;
+      }
+    }
+    out = out.map((x, k) => x + echoes.mid[k]!);
+    side = side.map((x, k) => x + echoes.side[k]!);
   }
   // VERB: a tail per band that SIZE makes longer and DAMP darker; it rings even after the knob drops.
   const rt60 = 0.3 + 4.2 * verb.a * verb.a;
@@ -300,7 +340,7 @@ export type MockAnalyser = {
 
 export function createMockAnalyser(): MockAnalyser {
   const history: History = [];
-  const singleMemory: SingleMemory = { slow: bands(), tail: bands() };
+  const singleMemory: SingleMemory = { slow: bands(), tail: bands(), clock: 0, echo: [] };
   const stepMemory: StepMemory = { echo: [], tail: bands() };
   let n = 0;
   return {
@@ -315,6 +355,8 @@ export function createMockAnalyser(): MockAnalyser {
       history.push({ ppq, p: loop.mid });
       while (history.length > 1 && history[0]!.ppq < ppq - HISTORY_BEATS) history.shift();
       if (!playing) history.length = 0;
+      // A chain that stops running starts again from silence: DELAY's line empties.
+      if (state.global.bypass || state.mode !== "single") singleMemory.echo.length = 0;
       const wet = state.global.bypass
         ? loop
         : state.mode === "single"

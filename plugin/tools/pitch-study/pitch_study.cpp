@@ -1,4 +1,4 @@
-// Dice FX pitch study: realtime signalsmith-stretch configurations against
+// Pitch study: realtime signalsmith-stretch configurations against
 // the offline pitch reference (presetDefault + exact), on a synthesized chord
 // and a synthesized drum loop. Build and run with run.sh (docs/architecture.md § Latency).
 //
@@ -582,7 +582,7 @@ int main(int argc, char **argv) {
 		std::fprintf(out, fmt, args...);
 	};
 
-	both("Dice FX pitch study, 48 kHz stereo, %d samples (%.1f s), process() blocks of %d\n", N, double(N) / SR, BLOCK);
+	both("Pitch study, 48 kHz stereo, %d samples (%.1f s), process() blocks of %d\n", N, double(N) / SR, BLOCK);
 	both("Decision rule and its revision: header of pitch_study.cpp. Rerun: ./run.sh [wav candidates]\n");
 	both("LSD: 4096 Hann, hop 1024, 64 log bands 30 Hz..20 kHz, %d bands hold no bin centre and are skipped; cells where the reference band is above -80 dB; floor -100 dB\n\n", emptyBands());
 

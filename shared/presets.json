@@ -2,7 +2,7 @@
   "presets": [
     {
       "name": "INIT",
-      "description": "All seven effects are at their neutral settings. A fresh instance loads this preset.",
+      "description": "Every effect is at its neutral setting. A fresh instance loads this preset.",
       "single": {}
     },
     {
@@ -37,6 +37,14 @@
       "single": {
         "pan": { "a": 1.6, "b": 0.15 },
         "verb": { "amount": 0.3, "a": 0.85, "b": 0.3 }
+      }
+    },
+    {
+      "name": "DUB ECHO",
+      "description": "A dotted-eighth delay whose repeats darken as they fade, into a small room.",
+      "single": {
+        "delay": { "amount": 0.35, "b": 0.6 },
+        "verb": { "amount": 0.1, "a": 0.5 }
       }
     }
   ]

@@ -1,6 +1,6 @@
-# Dice FX architecture
+# Architecture
 
-Dice FX is an audio effect for VST3, Audio Unit and Standalone. SINGLE runs seven effects in series. STEP FX applies eight rhythmic effects to incoming audio on a tempo-synchronized grid. A live spectrogram shows how the processing changes the sound.
+The product, whose name lives in `shared/product.json` (§ Names), is an audio effect for VST3, Audio Unit and Standalone. SINGLE runs a chain of effects in series. STEP FX applies eight rhythmic effects to incoming audio on a tempo-synchronized grid. A live spectrogram shows how the processing changes the sound.
 
 ## Stack
 
@@ -62,7 +62,7 @@ The C++ and TypeScript suites read the same fixtures for grid normalization, see
 
 ## State
 
-`PluginState` (`plugin/src/domain/PluginState.h`) holds everything Dice FX keeps:
+`PluginState` (`plugin/src/domain/PluginState.h`) holds everything the plugin keeps:
 
 - The host parameters, in an `AudioProcessorValueTreeState` built from `paramSpecs()`.
 - The step grid: `steps`, `rate` and each row's steps. It is state, not a parameter, so it is never automatable.
@@ -73,17 +73,18 @@ The bridge's commands land in `PluginState::apply`, and `PluginState::view` draw
 
 The audio thread reads only atomics. These are the APVTS's raw values, grouped by meaning in `ParamAtomics`, the grid in `SharedGrid`, and the transport in `TransportState`. `SharedGrid` keeps one atomic per field. A grid that changes between two loads plays half old for one block and never tears inside a sample.
 
-The plugin state is the APVTS tree as XML, with four extra properties: `grid` (a `StepGrid` as JSON), `preset`, `internalBpm` and `version`. `setStateInformation` restores it on the message thread.
+The plugin state is the APVTS tree as XML, with four extra properties: `grid` (a `StepGrid` as JSON), `preset`, `internalBpm` and `version`. `setStateInformation` restores it on the message thread. A parameter the saved tree has no child for takes its default: a 1.0.x state has no `delay.*`, and the APVTS alone would keep what the instance had (`StateTests.cpp`).
 
 ## Host parameters
 
-Every knob, toggle and modifier is a host parameter, together with the mode, MIX, OUTPUT, BYPASS, and each step row's on, amount and option. There are 49 parameters, each with version hint 1:
+Every knob, toggle and modifier is a host parameter, together with the mode, MIX, OUTPUT, BYPASS, and each step row's on, amount and option. There are 53 parameters, each with version hint 1, in this order:
 
 - `mode`, `mix`, `output` and `bypass`. `bypass` is the host's bypass (`getBypassParameter`).
-- `<kind>.on`, `<kind>.amount`, `<kind>.a` and `<kind>.b` for each SINGLE kind, in chain order: `pitch`, `drive`, `crush`, `filter`, `punch`, `pan`, `verb`.
+- `<kind>.on`, `<kind>.amount`, `<kind>.a` and `<kind>.b` for each SINGLE kind of the first release, in chain order: `pitch`, `drive`, `crush`, `filter`, `punch`, `pan`, `verb`.
 - `step.<kind>.on` for each STEP row, `step.<kind>.amount` for the rows with an amount, and `step.<kind>.option` for the rows with an option.
+- The same four for each SINGLE kind added since, `SINGLE_KINDS_AFTER_STEP` in `contract.ts`: `delay`.
 
-`PARAMS` is the host's parameter order. Never reorder it or rename an id. Only append. Values cross the bridge in the units of their spec: semitones, cents, dB or 0..1, a bool as 0 or 1 and a choice as its index. The APVTS keeps a float through 0..1, so `PluginState` rounds what it reads to 1e-5 (0.72 reads 0.72, not 0.7200000286).
+`PARAMS` is the host's parameter order. Never reorder it or rename an id. Only append. That is why DELAY's parameters come after STEP's while DELAY sits before VERB in the chain: a set saved with 1.0 finds each of its 49 parameters at the same index. Values cross the bridge in the units of their spec: semitones, cents, dB or 0..1, a bool as 0 or 1 and a choice as its index. The APVTS keeps a float through 0..1, so `PluginState` rounds what it reads to 1e-5 (0.72 reads 0.72, not 0.7200000286).
 
 The UI sends `param.set` for a value and `param.gesture` around a knob drag, a key run or a wheel gesture (`ui/src/state/use-param.ts`). A `param.set` without an open gesture is a gesture of its own, so a host that records automation records one move.
 
@@ -105,7 +106,7 @@ The commands are `ui.ready`, `param.set`, `param.gesture`, `step.setGrid`, `step
 
 One mode processes at a time, and a change crossfades over 10 ms. `contract.ts` holds the exact law of each effect.
 
-- SINGLE runs `pitch`, `drive`, `crush`, `filter`, `punch`, `pan` and `verb`, in that order. Each has one main knob and two modifiers. A fresh instance loads INIT, with all seven stages at their neutral settings.
+- SINGLE runs `pitch`, `drive`, `crush`, `filter`, `punch`, `pan`, `delay` and `verb`, in that order. Each has one main knob and two modifiers. A fresh instance loads INIT, with every stage at its neutral setting.
 - STEP uses the host transport to locate the active step: `floor(ppq / stepBeats) mod steps`. Repeat, reverse and tape read a 20 s capture of incoming audio. The tape spin-up starts at the input and ends half a run behind it. See `shared/contract.ts` for the read-head equations.
 
 ## The audio engine
@@ -144,11 +145,14 @@ Signalsmith lands a sine within a few cents of a fractional shift: 440 Hz at +50
 | FILTER | RESO: the SVF's k = 1.414 / 16^RESO | MOTION: +-2 octaves along a one-bar sine |
 | PUNCH | SPEED: the four envelope times times 4^(1 - 2 SPEED) | SUSTAIN: the tail's gain, as the amount shapes the attack |
 | PAN | WIDTH: the side times WIDTH | AUTO: a one-bar sine added to the position |
+| DELAY | TIME: the tap, a note of `DELAY_TIMES` at the tempo, in whole samples | FEEDBACK: 0.9 FEEDBACK of the tap back in, through a 4 kHz one-pole |
 | VERB | SIZE: `roomSize` | DAMP: `damping` |
 
 MOTION and AUTO read one sine, `sin(2 pi (ppq mod 4) / 4)` at each delayed sample's ppq, through a 5 ms smoother so a loop jump does not click. The filter comes in from where the signal is: a low-pass starts holding the input and a high-pass starts at rest, so moving FILTER off 0 does not click either.
 
-`SingleTests.cpp` compares the chain to the reference DSP in `plugin/tests/reference/` using the same delayed input. CRUSH, FILTER, PUNCH, PAN and VERB match to the bit, and DRIVE to -144 dBFS. A fresh instance on INIT returns the input bit-for-bit after the reported latency.
+DELAY is a send. Each sample goes into a stereo line at DELAY times on, and the line's tap comes back on top, scaled by on. Its echoes ring on after the knob drops, and at 0 with an empty line it does nothing at all. The line holds 4 s and is allocated in `prepare`. TIME reads the tempo of the chunk's first sample on the delayed timeline, so it follows the host's tempo and the internal clock alike. When the tap moves (TIME turned, the tempo changed), the read crossfades linearly from the old tap to the new over 20 ms, and a move during a fade waits for it to end. What goes back in passes STEP ECHO's 4 kHz one-pole, so the first echo is the signal itself and each repeat is darker. Off, once its smoother falls under -80 dB (184 ms), the line empties. The exponential smoother would take 2 s to land on 0, and an echo turned back on before that replayed old echoes. A chain that starts empties the line and fades on in from 0, so the first echo, a TIME later, fades in too.
+
+`SingleTests.cpp` compares the chain to the reference DSP in `plugin/tests/reference/` using the same delayed input. CRUSH, FILTER, PUNCH, PAN, DELAY and VERB match to the bit, and DRIVE to -144 dBFS. A fresh instance on INIT returns the input bit-for-bit after the reported latency. DELAY's own tests put an impulse's echo at its note's length (1/8T at 120 BPM is 8000 samples; 1/2 at 20 BPM holds at the line's 4 s), measure each repeat at 0.9 FEEDBACK of the one before (-6.94 dB at FEEDBACK 0.5) and 8.7 dB darker from 8 to 16 kHz against its lows, and check that no TIME change, tempo change or first echo clicks.
 
 ### STEP
 
@@ -170,7 +174,7 @@ A mode runs while it is heard: SINGLE while the mode crossfade has any SINGLE in
 
 ### Real time
 
-`processBlock` never allocates, locks or logs. `RealtimeTests.cpp` replaces every `operator new` of the test binary and counts inside `processBlock`: zero, in blocks of 1, 512 and 4096 (more than prepared), through a mode switch, BYPASS, a tempo change, a jump and a stop. A 512-sample block at 48 kHz costs 20 us at rest, 85 us with every SINGLE kind on and 20 us with every STEP row playing. That is under 1 % of the block's 10.7 ms. The worst block is about 250 us, when the shifter computes a spectrum. The shifter's `processSpectrum` is the largest cost, then JUCE's reverb.
+`processBlock` never allocates, locks or logs. `RealtimeTests.cpp` replaces every `operator new` of the test binary and counts inside `processBlock`: zero, in blocks of 1, 512 and 4096 (more than prepared), through a mode switch, BYPASS, a tempo change, a jump and a stop. A 512-sample block at 48 kHz costs 21 us at rest, 87 us with every SINGLE kind on (DELAY included) and 20 us with every STEP row playing. That is under 1 % of the block's 10.7 ms. These move by a quarter from run to run with what else the Mac does. The worst block is about 250 us, when the shifter computes a spectrum. The shifter's `processSpectrum` is the largest cost, then JUCE's reverb.
 
 The shifter plays only while PITCH is heard (`SingleChain::hearsPitch`: it shifts, it is on and its MIX is over 0, or its 20 ms fade still sounds). At 0 st 0 ct, off, at MIX 0, in STEP or fully bypassed it rests, and the chain reads the dry in its place. That took the cost at rest from 65 to 20 us, and STEP's from 72 to 20. The latency never moves. When PITCH comes back, `Engine::catchUpShifter` first plays it the capture's last 11520 samples (twice its 5760-sample block at 48 kHz), so its output from the knob's move is the input the latency before, shifted, with nothing missing. That is about 1 ms of work in one block (estimated from the shifter's 45 us per 512 samples). `SingleTests.cpp` checks that it sounds from the move, at the new pitch, in line with its dry and without a click; a shifter that came back cold played nothing for 120 ms (-38 dB).
 
@@ -215,11 +219,11 @@ The UI is a view: it sends commands and draws `EngineState`. It uses a shared de
 
 ### Layout
 
-The shell is the header (the logo, the name, the build id, SINGLE or STEP FX, the preset menu, the transport and BYPASS), the main area, and the footer (MIX, OUTPUT and the IN and OUT meters). The editor opens at 864 by 448, with a minimum of 800 by 424. At the default size the frequency plot is 136 px tall in SINGLE and 116 px in STEP. Every control stays visible at both sizes.
+The shell is the header (the logo, the name, the build id, SINGLE or STEP FX, the preset menu, the transport and BYPASS), the main area, and the footer (MIX, OUTPUT and the IN and OUT meters). The editor opens at 976 by 448, with a minimum of 912 by 424. Each SINGLE unit needs about 104 px for its two modifiers and their labels, so the eight units set the minimum width. At the default size the frequency plot is 136 px tall in SINGLE and 116 px in STEP. Every control stays visible at both sizes.
 
 The main area (`Main` in `app.tsx`) is a grid whose first row is the spectrogram in both modes: the frequency axis on the left, the picture and its in/out strip beside it. The axis and the picture keep their place in the React tree across modes, so a mode switch keeps the picture and only stretches it to its new width.
 
-- **SINGLE** (`components/single/single-chain.tsx`). The second row is the chain, left to right in the order the sound goes through it: PITCH, DRIVE, CRUSH, FILTER, PUNCH, PAN, VERB, a thin line linking each unit to the next. Each unit is its name on its on/off (an LED toggle, white when on), its main knob (56 px, the value inside, FILTER's `LP2k5` and PAN as `L40`), and its two modifiers (40 px, value inside, label under). Every range, default, step and label comes from `SINGLE_FX_SPECS` through `domain/single-fx.ts`. A knob's arc grows from the middle exactly when its default is the middle of its range, where it does nothing (PITCH, FINE, TONE, RATE, FILTER, PUNCH, SPEED, SUSTAIN, PAN and WIDTH). Double-click returns a knob to its default. An effect that is off loses its raised panel and its knobs go grey, all still turning.
+- **SINGLE** (`components/single/single-chain.tsx`). The second row is the chain, left to right in the order the sound goes through it: PITCH, DRIVE, CRUSH, FILTER, PUNCH, PAN, DELAY, VERB, a thin line linking each unit to the next. Each unit is its name on its on/off (an LED toggle, white when on), its main knob (56 px, the value inside, FILTER's `LP2k5` and PAN as `L40`), and its two modifiers (40 px, value inside, label under, DELAY's TIME as its note, `3/16`). Every range, default, step and label comes from `SINGLE_FX_SPECS` through `domain/single-fx.ts`. A knob's arc grows from the middle exactly when its default is the middle of its range, where it does nothing (PITCH, FINE, TONE, RATE, FILTER, PUNCH, SPEED, SUSTAIN, PAN and WIDTH). TIME's dotted 8th also sits mid-range, but a note is not an amount, so its arc grows from the left. Double-click returns a knob to its default. An effect that is off loses its raised panel and its knobs go grey, all still turning.
 - **STEP FX** (`components/step-fx/step-fx-panel.tsx`). Three columns: the rows' names (84 px), the steps, and the settings (240 px). The axis sits over the names, and the picture spans exactly the steps' column, so a step and its sound share their x. Beside the picture are the pattern's controls: STEPS, RATE and the pattern's length, PATTERN FOR (the role groups, because the plugin cannot know what the track plays), DENSITY, the new pattern button and CLEAR. The new pattern button is an icon that sends `step.dice`. Its name, tooltip and icon are one of three directions, and `NEW_PATTERN` in `components/step-fx/new-pattern.ts` picks it: BLEND (two rings), SHUFFLE (crossing arrows) or NEW IDEA (a spark). SHUFFLE is the one in use. Each is called New pattern, because the action deals a fresh pattern and never reorders the painted steps. Under it each row has its on/off and name (one button), its 20 px row of steps, and on its line its amount (label, a 20 px dial and the value) and its option (a 20 px segmented control). Every row's settings show at once, because each is a host parameter. Painting follows `paintStep`, and the playing step is the amber column.
 
 Every control that sets a host parameter carries `data-param` with its id, and each knob's accessible name is the parameter's name ("PITCH MIX"), so three MIX knobs never read alike.
@@ -237,22 +241,22 @@ Every control that sets a host parameter carries `data-param` with its id, and e
 
 **Performance.** WebKit's canvas is slow with many small fills or paths (`docs/implementation-notes.md`), so the picture is pixels. A frame paints only its new columns. A scroll moves each canvas with one `drawImage` onto itself, then writes the newest columns with one `putImageData` through a 64-column buffer. The sweep writes the columns it moved over. The strip is a handful of `fillRect`s a frame. `painter.ts` is the only code that draws. The geometry (rows to bands, levels to colours, scroll steps, sweep spans) is pure and tested in `geometry.test.ts` and `painter.test.ts`.
 
-At 864 by 448 and device scale 2, the headless Chromium check measured 0.70 ms per scrolling frame and 0.06 ms per sweeping frame on average. The corresponding 95th percentiles were 1.0 ms and 0.1 ms. The current run is recorded in `ui/shots/report.json`.
+At 976 by 448 and device scale 2, the headless Chromium check measured 0.79 ms per scrolling frame and 0.21 ms per sweeping frame on average. The corresponding 95th percentiles were 1.1 ms and 0.3 ms. Two runs of the same build measured 0.38 and 0.79 ms, so these follow what else the Mac does. The current run is recorded in `ui/shots/report.json`.
 
 Earlier measurements used the original 1000 by 640 window at device scale 2, over three runs. One frame, from its event to its last listener (the guard, the meters and the painter), costs 0.7 to 1.3 ms on average and 1.0 to 2.2 ms at the 95th percentile while scrolling. The scroll's full-canvas `drawImage` is most of that. Sweeping costs 0.1 ms. The main thread's whole work per animation frame while the mock plays is 0.8 to 1.1 ms. The budget is 4 ms. In the real WKWebView (`npm run shots:real`, whose clock steps in whole milliseconds) a real frame costs 0.30 ms on average while scrolling and 0.21 ms while sweeping, 1 ms at the 95th percentile, and the main thread works about 2.5 ms per animation frame while DEMO plays. So the painter keeps its single canvas; the double-width ring canvas moved by a CSS transform was not needed.
 
 ### The mock and the shots
 
-Outside the plugin, the UI runs on the mock engine. The mock implements every command with the shared rules. Its spectrogram is a synthesized house loop (kick, clap, 16th hats, an off-beat bass with harmonics, a pad) and what the mode roughly does to it: every knob and modifier of the chain, each STEP row with its amount and option, MIX, OUTPUT and BYPASS. It keeps the loop's mid and side apart (the hats, the pad and the clap are wide, the kick and the bass mono), and the chain does to both what it does: WIDTH scales the side, PAN and AUTO move mid into side with the balance law, and the reverb is wide. The mock keeps what a picture over time needs, so reverb tails ring, echoes repeat and a reversed run plays the frames before it backwards. `bridge/mock/engine.test.ts` checks that each of these moves the picture, and the direction of the main ones. URL options set its start: `?mode=step&preset=LO-FI&play=1&bpm=128&bypass=1&dice=7&set=drive.amount:0.8,drive.a:-0.5`.
+Outside the plugin, the UI runs on the mock engine. The mock implements every command with the shared rules. Its spectrogram is a synthesized house loop (kick, clap, 16th hats, an off-beat bass with harmonics, a pad) and what the mode roughly does to it: every knob and modifier of the chain, each STEP row with its amount and option, MIX, OUTPUT and BYPASS. It keeps the loop's mid and side apart (the hats, the pad and the clap are wide, the kick and the bass mono), and the chain does to both what it does: WIDTH scales the side, PAN and AUTO move mid into side with the balance law, and the reverb is wide. The mock keeps what a picture over time needs, so reverb tails ring, STEP's ECHO and SINGLE's DELAY repeat in time (DELAY reads TIME seconds back at the mock's tempo, each repeat darker above 4 kHz) and a reversed run plays the frames before it backwards. `bridge/mock/engine.test.ts` checks that each of these moves the picture, and the direction of the main ones. URL options set its start: `?mode=step&preset=LO-FI&play=1&bpm=128&bypass=1&dice=7&set=drive.amount:0.8,drive.a:-0.5`.
 
-`npm run shots` (run it from `ui/`) builds the UI, drives it in headless Chromium at 864 by 448 and at the 800 by 424 minimum, and writes numbered PNGs and `report.json` to `ui/shots/`. It audits every shot for the design rules (amber, the 4 px grid, contrast, clipping and scrollbars) and runs `scripts/checks/`:
+`npm run shots` (run it from `ui/`) builds the UI, drives it in headless Chromium at 976 by 448 and at the 912 by 424 minimum, and writes numbered PNGs and `report.json` to `ui/shots/`. It audits every shot for the design rules (amber, the 4 px grid, contrast, clipping and scrollbars) and runs `scripts/checks/`:
 
 - `checks/shell.mjs`: the header and the footer.
 - `checks/bridge.mjs`: the page on a stand-in for `window.__JUCE__`.
 - `checks/controls.mjs`: every host parameter has a visible element in its mode, whole inside the window and its clipping boxes and on top, at both sizes. The same goes for the grid's controls and every cell at 16 and 32 steps.
 - `checks/spectrogram.mjs`: the frame time above. Also that the picture scrolls in from the right, that a low-pass turns the highs into the ghost, that BYPASS shows none, that WIDTH 0 drains the lime, WIDTH 2 spreads it past WIDTH 1 and a hard pan lights the lows, and that the sweep writes on the playing step's column.
 
-Shots 10 to 31 cover SINGLE playing at rest and with LO-FI from the menu, each effect alone (its knob turned 3 s in), an effect off, STEP FX empty, diced, playing, painted while playing and at 32 steps, the preset menu, BYPASS, both modes at the minimum size, a modifier's tooltip, and WIDTH from 1 to 2 (31). The real-WebView shots 60 to 65 predate the stereo tint.
+Shots 10 to 32 cover SINGLE playing at rest and with LO-FI from the menu, each effect alone (its knob turned 3 s in), an effect off, STEP FX empty, diced, playing, painted while playing and at 32 steps, the preset menu, BYPASS, both modes at the minimum size, a modifier's tooltip, WIDTH from 1 to 2 (31) and DELAY turned up at its dotted 8th (32). The real-WebView shots 60 to 65 predate the stereo tint.
 
 ## Which build
 
@@ -264,7 +268,9 @@ Each build says which one it is: `<version> (N) · commit` (the version is `pack
 
 Renaming is changing `name` and adding the old one to `previous`. The internal ids never change, so saved sets keep loading: the codes `Stpa` and `Dcfx`, the bundle id `com.stepista.dicefx`, the state type `DiceFx`, the targets, `dice-fx`, `dfx_` and the preset ids. The installer finds an old bundle by that bundle id, whatever its name (`remove-previous.sh`). It moves the Standalone's `<old name>.settings` and an `<old name>` folder in Application Support to the new name, once and without overwriting (`migrate-data.sh`). `neverSay` lists other products' names that nothing visible may say either; nothing is ever moved from them.
 
-Four checks fail on any visible text that says an old name, however it is written ("Dice FX" also catches `dice-fx` and `DiceFX`). `ui/scripts/visible-names.test.mjs` (vitest) covers every string a UI source file can show, the page titles and the presets. `ui/scripts/checks/names.mjs` covers every shot of `npm run shots`: what it draws, its tooltips and accessible names, its title. `plugin/installer/tests/names.test.mjs` covers the installer's texts and choices. `verify-pkg.mjs` covers the finished `.pkg`: its file name, its title, choices and texts, and each bundle's name, `CFBundleName`, AU name and page title.
+Four checks fail on any visible text that says an old name, however it is written (an old name also counts hyphenated or joined, as in `dice-fx` and `DiceFX`). `ui/scripts/visible-names.test.mjs` (vitest) covers every string a UI source file can show, the page titles and the presets. `ui/scripts/checks/names.mjs` covers every shot of `npm run shots`: what it draws, its tooltips and accessible names, its title. `plugin/installer/tests/names.test.mjs` covers the installer's texts and choices. `verify-pkg.mjs` covers the finished `.pkg`: its file name, its title, choices and texts, and each bundle's name, `CFBundleName`, AU name and page title.
+
+A fifth, `ui/scripts/prose-names.test.mjs` (vitest), fails on any doc or comment that writes an old name as words. The ids keep their spelling, and the dated reports in `docs/reports` stay as they were written.
 
 ## Installer
 
@@ -272,14 +278,14 @@ Four checks fail on any visible text that says an old name, however it is writte
 
 ## Host check
 
-`npm run host:check` (`plugin/scripts/host-check.mjs`) checks Dice FX as a DAW sees it, with no window and without Live. It builds the plugin and `DiceFxHostCheck` (`plugin/tools/host-check/HostCheck.cpp`), which loads the VST3 through JUCE's headless VST3 host, so the instance has no editor. At 44.1 and 48 kHz, in blocks of 512 and of 333, on a transport playing at 124 BPM, with every parameter moved through the host, it checks:
+`npm run host:check` (`plugin/scripts/host-check.mjs`) checks the plugin as a DAW sees it, with no window and without Live. It builds the plugin and `DiceFxHostCheck` (`plugin/tools/host-check/HostCheck.cpp`), which loads the VST3 through JUCE's headless VST3 host, so the instance has no editor. At 44.1 and 48 kHz, in blocks of 512 and of 333, on a transport playing at 124 BPM, with every parameter moved through the host, it checks:
 
 - the name, and stereo in and out;
-- the 49 parameters against `params.json`, in order: each id's VST3 ParamID, its name and its default, and `bypass` as the host's bypass;
+- the 53 parameters against `params.json`, in order: each id's VST3 ParamID, its name and its default, and `bypass` as the host's bypass;
 - the reported latency against PITCH's, and every delay below against the reported latency;
 - where impulses come out: SINGLE at INIT, PITCH at +7 st, and STEP with GATE on the odd steps of a grid carried in the state, whose gated impulses must vanish. Through PITCH an impulse comes out as a short pulse whose phase the shifter turns, so the check takes the centre of its energy (within 0.4 samples of the latency);
 - BYPASS through the host's bypass parameter, on and off with impulses in flight: every impulse lands on the latency, bypassed or not, and nothing lands anywhere else;
 - a state round trip: every parameter off its default and a 32-step grid, restored by a fresh instance, which saves the same bytes;
 - that the process owns no window, while the same count finds the Dock's.
 
-Then it runs `auval -v aufx Dcfx Stpa` on the AU it built. auval only finds an AU in a Components folder, so the check installs the AU in `~/Library/Audio/Plug-Ins/Components` and puts back what was there, when it fails too. A lock in `~/Library/Caches/Dice FX/host-check` keeps two checks apart, and the next run undoes one that died half way. The check prints one table and exits 1 on any failure.
+Then it runs `auval -v aufx Dcfx Stpa` on the AU it built. auval only finds an AU in a Components folder, so the check installs the AU in `~/Library/Audio/Plug-Ins/Components` and puts back what was there, when it fails too. A lock in `~/Library/Caches/<name>/host-check` keeps two checks apart, and the next run undoes one that died half way. The check prints one table and exits 1 on any failure.

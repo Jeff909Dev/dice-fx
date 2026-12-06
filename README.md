@@ -1,6 +1,6 @@
 # Effectista
 
-Turn a drum loop, bass line or synth part into a rhythmic variation. Effectista combines a seven-effect chain with an eight-lane step sequencer that runs in time with your DAW.
+Turn a drum loop, bass line or synth part into a rhythmic variation. Effectista combines an eight-effect chain with an eight-lane step sequencer that runs in time with your DAW.
 
 [Download Effectista for macOS](https://github.com/Jeff909Dev/effectista/releases/latest) · VST3, Audio Unit and Standalone · Apple silicon and Intel · macOS 11 or later
 
@@ -10,12 +10,12 @@ Turn a drum loop, bass line or synth part into a rhythmic variation. Effectista 
 
 1. Insert **Effectista** on an audio track and start playback. In the Standalone app, press **Play** to hear the built-in drum and bass loop.
 2. Select **STEP FX**, choose a track type under **PATTERN FOR**, and click **New pattern** (the crossing arrows beside **DENSITY**). **DENSITY** controls how many steps are painted, and **CLEAR** empties the grid. Click or drag along a row to edit where Repeat, Reverse, Tape, Gate, Filter, Crush, Echo or Verb plays.
-3. Switch to **SINGLE** for Pitch, Drive, Crush, Filter, Punch, Pan and Verb in series. Choose **WARM GLUE** for a starting point or double-click a knob to restore its default. Use **MIX** for parallel processing and **BYPASS** to compare.
+3. Switch to **SINGLE** for Pitch, Drive, Crush, Filter, Punch, Pan, Delay and Verb in series. Delay's **TIME** follows the song's tempo, from a 16th to a half note. Choose **WARM GLUE** or **DUB ECHO** for a starting point or double-click a knob to restore its default. Use **MIX** for parallel processing and **BYPASS** to compare.
 4. Watch the spectrum while adjusting the effect. Grey-blue shows frequencies removed from the input. Lime marks stereo width. In STEP FX the spectrum sweeps across the same columns as the grid.
 
-<img src="docs/images/single.png" width="800" alt="SINGLE mode with seven effect modules, the six-second spectrum and input and output meters">
+<img src="docs/images/single.png" width="800" alt="SINGLE mode with eight effect modules, the six-second spectrum and input and output meters">
 
-The editor opens at 864 × 448 and can shrink to 800 × 424. The 49 host parameters support automation. Painted steps, pattern length and step rate are saved with the session. Effectista reports 120 ms of latency to the host for pitch processing, including when bypassed. Enable delay compensation for aligned playback.
+The editor opens at 976 × 448 and can shrink to 912 × 424. The 53 host parameters support automation. Painted steps, pattern length and step rate are saved with the session. Effectista reports 120 ms of latency to the host for pitch processing, including when bypassed. Enable delay compensation for aligned playback.
 
 ## Install on macOS
 
@@ -27,7 +27,7 @@ Download the `.pkg` from [Releases](https://github.com/Jeff909Dev/effectista/rel
 
 The Standalone app works without a DAW: press Play and it runs its own drum and bass loop through the effects.
 
-The bundles are ad-hoc signed and the package is unsigned and unnotarized. Installing over Dice FX 1.0.0, this plug-in's earlier name, removes its bundles and keeps the Standalone's settings. Saved sessions keep loading, because the plug-in's identifiers did not change.
+The bundles are ad-hoc signed and the package is unsigned and unnotarized. Installing over 1.0.0, which shipped under this plug-in's earlier name, removes its bundles and keeps the Standalone's settings. Saved sessions keep loading, because the plug-in's identifiers did not change.
 
 To verify a download, put the package and `SHA256SUMS.txt` from the same release in one directory and run:
 

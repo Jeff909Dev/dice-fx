@@ -29,10 +29,10 @@ TEST_CASE ("params: the APVTS has every parameter of the table, in host order, a
     }
 }
 
-TEST_CASE ("params: 49 parameters, 4 global, 28 SINGLE and 17 STEP; every id is unique")
+TEST_CASE ("params: 53 parameters, 4 global, 32 SINGLE and 17 STEP; every id is unique")
 {
     const auto& specs = paramSpecs();
-    CHECK_EQ (specs.size(), (size_t) 49);
+    CHECK_EQ (specs.size(), (size_t) 53);
     std::set<std::string> ids;
     int single = 0, step = 0;
     for (const auto& s : specs)
@@ -42,8 +42,27 @@ TEST_CASE ("params: 49 parameters, 4 global, 28 SINGLE and 17 STEP; every id is 
         step += s.id.rfind ("step.", 0) == 0;
     }
     CHECK_EQ (ids.size(), specs.size());
-    CHECK_EQ (single, 28);
+    CHECK_EQ (single, 32);
     CHECK_EQ (step, 17);
+}
+
+TEST_CASE ("params: DELAY, added after the first release, comes after STEP, so every parameter of 1.0 keeps its place")
+{
+    // 1.0's host order: the globals, the SINGLE kinds PITCH to VERB, then the STEP rows.
+    const auto& specs = paramSpecs();
+    CHECK_EQ (specs.size(), (size_t) 53);
+    if (specs.size() < 53)
+        return;
+    CHECK_EQ (specs[3].id, std::string ("bypass"));
+    CHECK_EQ (specs[4].id, std::string ("pitch.on"));
+    CHECK_EQ (specs[27].id, std::string ("pan.b"));
+    CHECK_EQ (specs[28].id, std::string ("verb.on"));
+    CHECK_EQ (specs[31].id, std::string ("verb.b"));
+    CHECK_EQ (specs[32].id, std::string ("step.repeat.on"));
+    CHECK_EQ (specs[48].id, std::string ("step.verb.amount"));
+    const std::vector<std::string> appended { "delay.on", "delay.amount", "delay.a", "delay.b" };
+    for (size_t i = 0; i < appended.size(); ++i)
+        CHECK_EQ (specs[49 + i].id, appended[i]);
 }
 
 TEST_CASE ("params: a host shows each value with its unit, and BYPASS is the host's bypass")
@@ -61,4 +80,18 @@ TEST_CASE ("params: a host shows each value with its unit, and BYPASS is the hos
     CHECK_EQ (text ("mode", 1), std::string ("STEP FX"));
     CHECK_EQ (text ("step.echo.option", 2), std::string ("3/16"));
     CHECK_EQ (text ("bypass", 1), std::string ("ON"));
+}
+
+TEST_CASE ("params: DELAY's TIME reads as its note in the host, 1/16 to 1/2, the dotted 8th by default")
+{
+    const auto* time = findParam ("delay.a");
+    CHECK (time != nullptr);
+    if (time == nullptr)
+        return;
+    std::vector<std::string> notes;
+    for (int i = 0; i <= 6; ++i)
+        notes.push_back (displayValue (*time, i).toStdString());
+    CHECK (notes == std::vector<std::string> ({ "1/16", "1/8T", "1/8", "3/16", "1/4", "3/8", "1/2" }));
+    CHECK_EQ (displayValue (*time, time->def).toStdString(), std::string ("3/16"));
+    CHECK_EQ (time->step, 1.0);
 }

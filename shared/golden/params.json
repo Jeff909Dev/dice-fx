@@ -432,6 +432,42 @@
      "default": 0.4,
      "step": 0,
      "unit": "%"
+    },
+    {
+     "id": "delay.on",
+     "name": "DELAY ON",
+     "type": "bool",
+     "default": 1
+    },
+    {
+     "id": "delay.amount",
+     "name": "DELAY",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0,
+     "step": 0,
+     "unit": "%"
+    },
+    {
+     "id": "delay.a",
+     "name": "DELAY TIME",
+     "type": "float",
+     "min": 0,
+     "max": 6,
+     "default": 3,
+     "step": 1,
+     "unit": "note"
+    },
+    {
+     "id": "delay.b",
+     "name": "DELAY FEEDBACK",
+     "type": "float",
+     "min": 0,
+     "max": 1,
+     "default": 0.4,
+     "step": 0,
+     "unit": "%"
     }
    ]
   }

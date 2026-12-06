@@ -8,7 +8,7 @@
  *
  * As a module, controlsChecks runs inside shots.mjs.
  */
-import { PARAMS } from "../../../shared/contract.ts";
+import { PARAMS, SINGLE_FX_KINDS } from "../../../shared/contract.ts";
 
 /** Runs in the page: what is wrong with each element `selectors` names, empty when all is well. */
 function faults(selectors) {
@@ -56,7 +56,8 @@ const GRID_CONTROLS = [
   ["every cell", "[data-step-cell]"],
 ];
 
-const shown = (mode) => PARAMS.filter((p) => (mode === "step" ? !/^(pitch|drive|crush|filter|punch|pan|verb)\./.test(p.id) : !p.id.startsWith("step.")));
+const isSingle = (id) => SINGLE_FX_KINDS.some((kind) => id.startsWith(`${kind}.`));
+const shown = (mode) => PARAMS.filter((p) => (mode === "step" ? !isSingle(p.id) : !p.id.startsWith("step.")));
 
 export async function controlsChecks({ openPage, baseUrl, check, settle, VIEWPORT, MIN_VIEWPORT }) {
   for (const viewport of [VIEWPORT, MIN_VIEWPORT]) {

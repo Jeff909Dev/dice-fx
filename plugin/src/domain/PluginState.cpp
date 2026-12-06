@@ -240,6 +240,11 @@ bool PluginState::restore (const void* data, int size)
     const double bpm = state.getProperty ("internalBpm", kInternalBpmDefault);
     for (const auto* key : { "grid", "preset", "internalBpm", "version" })
         state.removeProperty (key, nullptr);
+    // A state saved before a parameter existed (1.0.x has no delay.*) has no child for it, and the
+    // APVTS would keep its value from before the load: it takes its default, as in a fresh instance.
+    for (const auto& spec : paramSpecs())
+        if (const juce::String id (spec.id); ! state.getChildWithProperty ("id", id).isValid())
+            state.appendChild (juce::ValueTree ("PARAM", { { "id", id }, { "value", spec.def } }), nullptr);
     apvts.replaceState (state);
     setGrid (bridge::stepFxOf (gridVar));
     {

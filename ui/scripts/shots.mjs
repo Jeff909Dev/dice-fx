@@ -1,6 +1,6 @@
 /**
  * Screenshot harness: drives the built app (ui/dist) on the mock engine the way a user
- * would, in headless Chromium at the plugin's sizes (864x448 by default, 800x424 at the minimum) and
+ * would, in headless Chromium at the plugin's sizes (976x448 by default, 912x424 at the minimum) and
  * deviceScaleFactor 2, writes PNGs to ui/shots/ and an audit of each state to ui/shots/report.json.
  * Exits 1 on console errors, a failed interaction check or a broken design rule. It never shows a
  * window: Chromium runs headless, and the page never leaves this process.
@@ -29,8 +29,8 @@ if (!baseUrl) throw new Error("vite preview did not report a URL");
 await rm(outDir, { recursive: true, force: true });
 await mkdir(outDir, { recursive: true });
 
-const VIEWPORT = { width: 864, height: 448 };
-const MIN_VIEWPORT = { width: 800, height: 424 };
+const VIEWPORT = { width: 976, height: 448 };
+const MIN_VIEWPORT = { width: 912, height: 424 };
 
 const consoleErrors = [];
 // Headless Chromium hides every scrollbar unless told not to, and draws the bars macOS asks for. A
@@ -152,7 +152,7 @@ await shoot(page, "09-tooltip-bypass", { atRest: false });
 
 await page.close();
 
-// 10 to 30: the modes and the spectrogram. The picture holds 6 s, so a shot that turns something
+// 10 to 32: the modes and the spectrogram. The picture holds 6 s, so a shot that turns something
 // does it 3 s in, and the picture shows before and after side by side. Each shot has its own page
 // and they run together; the mock's clock is each page's own.
 
@@ -208,6 +208,8 @@ const scenes = {
   // WIDTH from 1 to 2, 3 s in: the stereo tint spreads over the hats and the pad.
   "31-single-width-2": { query: "?play=1", ...TURN, act: keys("pan.a", "End") },
   "18-single-verb": { query: "?play=1", ...TURN, act: both(keys("verb.amount", "Shift+ArrowUp", 6), keys("verb.a", "End")) },
+  // DELAY all the way up at its dotted 8th, FEEDBACK to 60 %, 3 s in: the hits repeat in time, darker each pass.
+  "32-single-delay": { query: "?play=1", ...TURN, act: both(keys("delay.amount", "End"), keys("delay.b", "Shift+ArrowUp", 2)) },
   // FILTER off: its unit dims and keeps every knob; the picture plays without it.
   "19-single-filter-off": { query: "?play=1&set=filter.amount:-0.6,filter.a:0.5,filter.on:0", after: 3000 },
   // STEP FX: empty and stopped, then a dealt grid, then playing it.

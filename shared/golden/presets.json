@@ -43,6 +43,12 @@
      "a": 1,
      "b": 0
     },
+    "delay": {
+     "on": true,
+     "amount": 0,
+     "a": 3,
+     "b": 0.4
+    },
     "verb": {
      "on": true,
      "amount": 0,
@@ -92,6 +98,12 @@
      "amount": 0,
      "a": 1,
      "b": 0
+    },
+    "delay": {
+     "on": true,
+     "amount": 0,
+     "a": 3,
+     "b": 0.4
     },
     "verb": {
      "on": true,
@@ -143,6 +155,12 @@
      "a": 1,
      "b": 0
     },
+    "delay": {
+     "on": true,
+     "amount": 0,
+     "a": 3,
+     "b": 0.4
+    },
     "verb": {
      "on": true,
      "amount": 0,
@@ -192,6 +210,12 @@
      "amount": 0,
      "a": 1,
      "b": 0.3
+    },
+    "delay": {
+     "on": true,
+     "amount": 0,
+     "a": 3,
+     "b": 0.4
     },
     "verb": {
      "on": true,
@@ -243,11 +267,73 @@
      "a": 1.6,
      "b": 0.15
     },
+    "delay": {
+     "on": true,
+     "amount": 0,
+     "a": 3,
+     "b": 0.4
+    },
     "verb": {
      "on": true,
      "amount": 0.3,
      "a": 0.85,
      "b": 0.3
+    }
+   }
+  },
+  {
+   "name": "DUB ECHO",
+   "input": {
+    "name": "DUB ECHO"
+   },
+   "expected": {
+    "pitch": {
+     "on": true,
+     "amount": 0,
+     "a": 0,
+     "b": 1
+    },
+    "drive": {
+     "on": true,
+     "amount": 0,
+     "a": 0,
+     "b": 1
+    },
+    "crush": {
+     "on": true,
+     "amount": 0,
+     "a": 0.5,
+     "b": 1
+    },
+    "filter": {
+     "on": true,
+     "amount": 0,
+     "a": 0,
+     "b": 0
+    },
+    "punch": {
+     "on": true,
+     "amount": 0,
+     "a": 0.5,
+     "b": 0
+    },
+    "pan": {
+     "on": true,
+     "amount": 0,
+     "a": 1,
+     "b": 0
+    },
+    "delay": {
+     "on": true,
+     "amount": 0.35,
+     "a": 3,
+     "b": 0.6
+    },
+    "verb": {
+     "on": true,
+     "amount": 0.1,
+     "a": 0.5,
+     "b": 0.45
     }
    }
   },
