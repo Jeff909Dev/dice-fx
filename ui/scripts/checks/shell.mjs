@@ -7,6 +7,7 @@
  */
 
 import { readFileSync } from "node:fs";
+import { COLOR_TYPES, LEVER_TYPES } from "../../../shared/contract.ts";
 
 /** The factory presets' names, in the menu's order (shared/presets.json). */
 const PRESET_NAMES = JSON.parse(readFileSync(new URL("../../../shared/presets.json", import.meta.url), "utf8")).presets.map((p) => p.name);
@@ -34,9 +35,23 @@ export async function shellChecks({ openPage, baseUrl, check, settle, VIEWPORT, 
   await page.waitForSelector("main[data-mode]");
   await settle(page);
 
-  // The mode switch is the `mode` parameter.
+  // BUILD UPS overrides either base mode. The checked radio follows the effective mode.
+  const build = page.getByRole("radio", { name: "BUILD UPS" });
+  await build.click();
+  check("BUILD UPS overrides SINGLE", (await page.getAttribute("main", "data-mode")) === "build" && (await build.isChecked()));
+  for (const [name, types] of [["COLOR FX TYPE", COLOR_TYPES], ["LEVER 2 TYPE", LEVER_TYPES]]) {
+    const trigger = page.getByRole("button", { name, exact: true });
+    await trigger.click();
+    const options = page.getByRole("option");
+    const labels = await options.allTextContents();
+    check(`${name} offers all six types`, labels.length === types.length && types.every((type, i) => type === labels[i]));
+    await options.last().click();
+    check(`${name} shows the new type`, (await trigger.textContent()) === types.at(-1));
+  }
   await page.getByRole("radio", { name: "STEP FX" }).click();
-  check("STEP FX switches the mode", (await page.getAttribute("main", "data-mode")) === "step");
+  check("STEP FX leaves BUILD UPS", (await page.getAttribute("main", "data-mode")) === "step" && !(await build.isChecked()));
+  await build.click();
+  check("BUILD UPS overrides STEP FX", (await page.getAttribute("main", "data-mode")) === "build" && (await build.isChecked()));
   await page.getByRole("radio", { name: "SINGLE" }).click();
   check("SINGLE switches it back", (await page.getAttribute("main", "data-mode")) === "single");
 

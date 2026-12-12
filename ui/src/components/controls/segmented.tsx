@@ -7,7 +7,7 @@ import { useRef, type KeyboardEvent, type ReactNode } from "react";
  */
 type SegmentedProps<V extends string | number | boolean> = {
   /** A label that is not text (an icon) needs `ariaLabel`. `title`: what choosing it does, its tooltip. */
-  options: readonly { value: V; label: ReactNode; ariaLabel?: string; title?: string }[];
+  options: readonly { value: V; label: ReactNode; ariaLabel?: string; title?: string; param?: string }[];
   value: V;
   onChange: (value: V) => void;
   ariaLabel: string;
@@ -68,6 +68,7 @@ export function Segmented<V extends string | number | boolean>({ options, value,
             role="radio"
             aria-checked={checked}
             aria-label={o.ariaLabel}
+            data-param={o.param}
             title={[o.title ?? o.ariaLabel ?? title, inactive].filter(Boolean).join(". ") || undefined}
             tabIndex={checked ? 0 : -1}
             onClick={() => onChange(o.value)}

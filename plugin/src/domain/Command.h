@@ -31,12 +31,39 @@ namespace cmd
 using Command = std::variant<cmd::UiReady, cmd::ParamSet, cmd::ParamGesture, cmd::StepSetGrid, cmd::StepDice, cmd::PresetLoad,
                              cmd::TransportSetPlaying, cmd::TransportSetBpm>;
 
+struct Pad
+{
+    std::string name;
+    double seconds = 0, bpm = 0; // 0 BPM means free playback
+    bool loaded = false;
+};
+
+struct Bank
+{
+    std::string name, kind, source;
+    std::array<Pad, 4> pads;
+};
+
+struct BuildControls
+{
+    bool on = false, drop = false;
+    double amount = 0, color = 0, volume = 0;
+    int length = 1, bank = 0, roll = 0, colorType = 0;
+    std::array<bool, 3> leverOn {};
+    std::array<int, 3> leverType { 0, 1, 2 };
+    std::array<bool, 4> pads {};
+    friend bool operator== (const BuildControls&, const BuildControls&) = default;
+};
+
 /** EngineState, the fields the bridge sends. */
 struct EngineView
 {
     Mode mode = Mode::single;
     SingleFx single = defaultSingle();
     StepFx step;
+    BuildControls build;
+    bool dropped = false;
+    std::vector<Bank> banks;
     double mix = 1, output = 0;
     bool bypass = false;
     std::string preset;

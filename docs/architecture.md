@@ -1,6 +1,6 @@
 # Architecture
 
-The product, whose name lives in `shared/product.json` (§ Names), is an audio effect for VST3, Audio Unit and Standalone. SINGLE runs a chain of effects in series. STEP FX applies eight rhythmic effects to incoming audio on a tempo-synchronized grid. A live spectrogram shows how the processing changes the sound.
+The product, whose name lives in `shared/product.json` (§ Names), is an audio effect for VST3, Audio Unit and Standalone. SINGLE runs a chain of effects in series. STEP FX applies eight rhythmic effects to incoming audio on a tempo-synchronized grid. BUILD UPS combines a build macro, three levers, a quantized drop and a four-pad sampler. A live spectrogram shows how the processing changes the sound.
 
 ## Stack
 
@@ -13,6 +13,7 @@ The product, whose name lives in `shared/product.json` (§ Names), is an audio e
 ```
 shared/            the contract and every rule both sides run
   contract.ts      types, spec tables, parameter ids, messages and the laws of each effect
+  build.ts         BUILD macro contributions before lever overrides
   step-fx.ts       STEP's normalize, paint, grid split, stepAt and dice
   presets.ts       resolvePreset over presets.json
   presets.json     the factory presets, read by both sides
@@ -47,7 +48,8 @@ A rule that lives on both sides has a file of cases in `shared/golden/<rule>.jso
 
 | File | Rule | C++ | TypeScript |
 |---|---|---|---|
-| `params.json` | every host parameter, in host order | `paramSpecs` | `PARAMS` |
+| `build-macro.json` | five contributions and gate rate at ten positions | `buildMacro` | `buildMacro` |
+| `params.json` | every host parameter in host order with its AU version | `paramSpecs` | `PARAMS` |
 | `param-set.json` | what `param.set` keeps | `parseCommand`, `keepParam` | `keepParam`, the mock's `param.set` |
 | `presets.json` | a preset resolved to the whole SINGLE chain | `findPreset` | `resolvePreset`, the mock's `preset.load` |
 | `step-fx-normalize.json` | what the engine keeps of a grid | `stepFxOf` | `normalizeStepFx` |
@@ -77,12 +79,14 @@ The plugin state is the APVTS tree as XML, with four extra properties: `grid` (a
 
 ## Host parameters
 
-Every knob, toggle and modifier is a host parameter, together with the mode, MIX, OUTPUT, BYPASS, and each step row's on, amount and option. There are 53 parameters, each with version hint 1, in this order:
+Every knob, toggle and modifier is a host parameter, together with the mode, MIX, OUTPUT, BYPASS, and each step row's on, amount and option. There are 72 parameters. The first 53 keep version hint 1, in this order.
 
 - `mode`, `mix`, `output` and `bypass`. `bypass` is the host's bypass (`getBypassParameter`).
 - `<kind>.on`, `<kind>.amount`, `<kind>.a` and `<kind>.b` for each SINGLE kind of the first release, in chain order: `pitch`, `drive`, `crush`, `filter`, `punch`, `pan`, `verb`.
 - `step.<kind>.on` for each STEP row, `step.<kind>.amount` for the rows with an amount, and `step.<kind>.option` for the rows with an option.
-- The same four for each SINGLE kind added since, `SINGLE_KINDS_AFTER_STEP` in `contract.ts`: `delay`.
+- The same four for DELAY, listed in `SINGLE_KINDS_AFTER_STEP`.
+
+The last 19 have version hint 2. They are the ten `build.*` controls followed by nine `sampler.*` controls. The host still sees two positions for MODE. The bridge sends the position as `baseMode`, and `mode` reports `build` while `build.on` is set. This keeps the normalized value of saved STEP automation at 1.
 
 `PARAMS` is the host's parameter order. Never reorder it or rename an id. Only append. That is why DELAY's parameters come after STEP's while DELAY sits before VERB in the chain: a set saved with 1.0 finds each of its 49 parameters at the same index. Values cross the bridge in the units of their spec: semitones, cents, dB or 0..1, a bool as 0 or 1 and a choice as its index. The APVTS keeps a float through 0..1, so `PluginState` rounds what it reads to 1e-5 (0.72 reads 0.72, not 0.7200000286).
 
@@ -108,10 +112,11 @@ One mode processes at a time, and a change crossfades over 10 ms. `contract.ts` 
 
 - SINGLE runs `pitch`, `drive`, `crush`, `filter`, `punch`, `pan`, `delay` and `verb`, in that order. Each has one main knob and two modifiers. A fresh instance loads INIT, with every stage at its neutral setting.
 - STEP uses the host transport to locate the active step: `floor(ppq / stepBeats) mod steps`. Repeat, reverse and tape read a 20 s capture of incoming audio. The tape spin-up starts at the input and ends half a run behind it. See `shared/contract.ts` for the read-head equations.
+- BUILD UPS runs the build chain, adds the sampler and returns the result to MIX. Its complete laws are in `shared/contract.ts`. `build.on` turns it on over the SINGLE or STEP selection, so `mode` keeps its two choices and saved MODE automation stays where it was.
 
 ## The audio engine
 
-`Engine` (`plugin/src/audio/Engine.h`) plays both modes, MIX, OUTPUT and BYPASS. `DiceFxProcessor::processBlock` only resolves the transport, plays DEMO when there is no input, and feeds the spectrogram.
+`Engine` (`plugin/src/audio/Engine.h`) plays the three modes, MIX, OUTPUT and BYPASS. `DiceFxProcessor::processBlock` only resolves the transport, plays DEMO when there is no input, and feeds the spectrogram.
 
 ### Two timelines
 
@@ -119,7 +124,7 @@ On the live timeline, each input sample enters the stereo capture (`Capture.h`, 
 
 The engine reads the parameter and grid atomics at each chunk's first input sample, including partial chunks at host block boundaries. A second ring stores each changed snapshot until the exact input sample where the next one starts. `prepare` reserves `latency() + 2` slots, enough for a change every sample and the previous snapshot at wrap. The first read covers the initial silence too, including values the host set between preparation and playback.
 
-At sample `t`, the delayed timeline reads the audio, transport and controls from `t - latency()`. This includes MODE, MIX, OUTPUT, BYPASS, every SINGLE stage and every STEP row. The grid travels with the row settings so a new pattern from `step.dice` plays with its own settings. The UI shows edits immediately. Manual changes reach the sound after the same delay as automation.
+At sample `t`, the delayed timeline reads the audio, transport and controls from `t - latency()`. This includes MODE, MIX, OUTPUT, BYPASS, every SINGLE stage, every STEP row and all 19 BUILD UPS controls. The grid travels with the row settings so a new pattern from `step.dice` plays with its own settings. The UI shows edits immediately. Manual changes reach the sound after the same delay as automation.
 
 Chunks end at multiples of 32 input samples, host block boundaries or the next delayed change, whichever comes first. A change can therefore land between two 32-sample boundaries even at 44.1 kHz, where the latency leaves a remainder of 12. `RealtimeTests.cpp` compares blocks of 1 and 4096 to -144 dBFS through a tempo change, a loop jump, the mode switch and BYPASS.
 
@@ -170,9 +175,19 @@ FILTER, CRUSH, GATE, ECHO and VERB use a 3 ms envelope that fades in over the 3 
 
 ECHO and SINGLE DELAY share `dsp::DelayTap` in `Dsp.h`. A TIME or tempo change crossfades both channels between the old and new reads over 20 ms. The return and feedback use the same blend. A change during the fade waits until it ends, then the latest request wins.
 
+### BUILD UPS
+
+`Engine::analyseBuild` reads the control ring at Signalsmith's analysis centre, even when the shifter sleeps. `BuildMotion` computes a frame per sample and stores it with the original transport. Catch-up and the delayed output reuse this frame, including the DROP decision. Only the delayed reader fires D and reports `dropped`. Chunks split at the pitch threshold and at the end of a fade so that block size cannot change when the shifter wakes. `RealtimeTests.cpp` compares blocks of 1 and 4096 at 44.1 and 48 kHz.
+
+`BuildChain` has its own reverb and SPIRAL line. The four independent voices in `Sampler.cpp` run outside the build filter and gate. Each voice keeps the previous read for a 2 ms fade. SPACE shares the reverb send and ECHO has a separate line. At a roll boundary, a manual hit or DROP and a scheduled hit on the same pad give a single attack.
+
+`Banks` reads version 1 of `~/Library/Application Support/<name>/banks.json` at construction. The name comes from the same product setting as the bundles. Up to 62 user banks precede the two synthesized banks. The mock uses only those two by default. `?mode=build&banks=demo` selects the eleven design banks by label.
+
+The worker watches the BANK parameter and decodes only the selection, up to 120 seconds per pad, resampling in bounded windows. It publishes the immutable audio with an atomic pointer. The single audio reader pins its selection until the delayed BANK change and validates a new pointer before dereferencing it. An unavailable bank gives silence. A message-thread timer reclaims retired banks once the reader has moved on. The bridge receives metadata only. Test processors use an injected catalog so their banks and synthesized files can stay inside the worktree.
+
 ### Mode, MIX, OUTPUT and BYPASS
 
-A mode runs while it is heard: SINGLE while the mode crossfade has any SINGLE in it, STEP likewise. A mode that stops running starts again from silence. BYPASS crossfades to the delayed input over 10 ms, and once it is fully in, both modes stop, which cuts their tails. MIX and OUTPUT go through 20 ms smoothers. A mono bus plays the stereo engine and hears the mean of its two sides.
+A mode runs while it is heard. BUILD UPS fades over the current SINGLE or STEP selection. A mode that stops running starts again from silence. BYPASS crossfades to the delayed input over 10 ms, and once it is fully in, all modes stop, which cuts their tails. MIX and OUTPUT go through 20 ms smoothers. A mono bus plays the stereo engine and hears the mean of its two sides.
 
 ### Real time
 
@@ -229,6 +244,7 @@ The main area (`Main` in `app.tsx`) is a grid with the spectrogram in the first 
 
 - **SINGLE** (`components/single/single-chain.tsx`). The second row is the chain, left to right in the order the sound goes through it: PITCH, DRIVE, CRUSH, FILTER, PUNCH, PAN, DELAY, VERB, a thin line linking each unit to the next. Each unit is its name on its on/off (an LED toggle, white when on), its main knob (56 px, the value inside, FILTER's `LP2k5` and PAN as `L40`), and its two modifiers (40 px, value inside, label under, DELAY's TIME as its note, `3/16`). Every range, default, step and label comes from `SINGLE_FX_SPECS` through `domain/single-fx.ts`. A knob's arc grows from the middle exactly when its default is the middle of its range, where it does nothing (PITCH, FINE, TONE, RATE, FILTER, PUNCH, SPEED, SUSTAIN, PAN and WIDTH). TIME's dotted 8th also sits mid-range, but a note is not an amount, so its arc grows from the left. Double-click returns a knob to its default. An effect that is off loses its raised panel and its knobs go grey, all still turning.
 - **STEP FX** (`components/step-fx/step-fx-panel.tsx`). Three columns: the rows' names (84 px), the steps, and the settings (240 px). The axis sits over the names, and the picture spans exactly the steps' column, so a step and its sound share their x. Beside the picture are the pattern's controls: STEPS, RATE and the pattern's length, PATTERN FOR (the role groups, because the plugin cannot know what the track plays), DENSITY, the new pattern button and CLEAR. The new pattern button is an icon that sends `step.dice`. Its name, tooltip and icon are one of three directions, and `NEW_PATTERN` in `components/step-fx/new-pattern.ts` picks it: BLEND (two rings), SHUFFLE (crossing arrows) or NEW IDEA (a spark). SHUFFLE is the one in use. Each is called New pattern, because the action deals a fresh pattern and never reorders the painted steps. Under it each row has its on/off and name (one button), its 20 px row of steps, and on its line its amount (label, a 20 px dial and the value) and its option (a 20 px segmented control). Every row's settings show at once, because each is a host parameter. Painting follows `paintStep`, and the playing step is the amber column.
+- **BUILD UPS** (`components/build-ups/`). The picture scrolls as in SINGLE, with `BUILD · BAR x / L` in its top right, from the tick's ppq and BUILD LENGTH. Under it three panels. SAMPLER: the bank display (number, name, a CLASSIC, BASIC or COMPLEX tag, and pads A to D with their length or `SYNC <bpm>`), the bank arrows, the four SAMPLE TRIGGER pads, the ten SAMPLE ROLL pads in two rows of five, COLOR FX with its type menu, and VOLUME. BUILD: the vertical fader (`controls/fader.tsx`), the length in bars and five meters drawn from `buildMacro`, so the page shows the engine's law; DROPPED replaces their top while the build is dropped. LEVER FX: three levers with their type menus, and DROP, the amber primary action. The pads, the roll pads and DROP are momentary (`build-ups/momentary.tsx`): a press is one host gesture around a 1 and a 0. Every control fits at 912 by 424.
 
 Every control that sets a host parameter carries `data-param` with its id, and each knob's accessible name is the parameter's name ("PITCH MIX"), so three MIX knobs never read alike.
 
@@ -260,7 +276,7 @@ Outside the plugin, the UI runs on the mock engine. The mock implements every co
 - `checks/controls.mjs`: every host parameter has a visible element in its mode, whole inside the window and its clipping boxes and on top, at both sizes. The same goes for the grid's controls and every cell at 16 and 32 steps.
 - `checks/spectrogram.mjs`: the frame time above. Also that the picture scrolls in from the right, that a low-pass turns the highs into the ghost, that BYPASS shows none, that WIDTH 0 drains the lime, WIDTH 2 spreads it past WIDTH 1 and a hard pan lights the lows, and that the sweep writes on the playing step's column.
 
-Shots 10 to 32 cover SINGLE playing at rest and with LO-FI from the menu, each effect alone (its knob turned 3 s in), an effect off, STEP FX empty, diced, playing, painted while playing and at 32 steps, the preset menu, BYPASS, both modes at the minimum size, a modifier's tooltip, WIDTH from 1 to 2 (31) and DELAY turned up at its dotted 8th (32). The real-WebView shots 60 to 65 predate the stereo tint.
+Shots 10 to 32 cover SINGLE playing at rest and with LO-FI from the menu, each effect alone (its knob turned 3 s in), an effect off, STEP FX empty, diced, playing, painted while playing and at 32 steps, the preset menu, BYPASS, both modes at the minimum size, a modifier's tooltip, WIDTH from 1 to 2 (31), DELAY turned up at its dotted 8th (32), and BUILD UPS fresh (33), playing at 64 % with a lever on (34), at the minimum size (35) and dropped (36). The real-WebView shots 60 to 65 predate the stereo tint.
 
 ## Which build
 
@@ -285,7 +301,7 @@ A fifth, `ui/scripts/prose-names.test.mjs` (vitest), fails on any doc or comment
 `npm run host:check` (`plugin/scripts/host-check.mjs`) checks the plugin as a DAW sees it, with no window and without Live. It builds the plugin and `DiceFxHostCheck` (`plugin/tools/host-check/HostCheck.cpp`), which loads the VST3 through JUCE's headless VST3 host, so the instance has no editor. At 44.1 and 48 kHz, in blocks of 512 and of 333, on a transport playing at 124 BPM, with every parameter moved through the host, it checks:
 
 - the name, and stereo in and out;
-- the 53 parameters against `params.json`, in order: each id's VST3 ParamID, its name and its default, and `bypass` as the host's bypass;
+- the 72 parameters against `params.json`, in order: each id's VST3 ParamID, its name and its default, and `bypass` as the host's bypass;
 - the reported latency against PITCH's, and every delay below against the reported latency;
 - where impulses come out: SINGLE at INIT, PITCH at +7 st, and STEP with GATE on the odd steps of a grid carried in the state, whose gated impulses must vanish. Through PITCH an impulse comes out as a short pulse whose phase the shifter turns, so the check takes the centre of its energy (within 0.4 samples of the latency);
 - BYPASS through the host's bypass parameter, on and off with impulses in flight: every impulse lands on the latency, bypassed or not, and nothing lands anywhere else;

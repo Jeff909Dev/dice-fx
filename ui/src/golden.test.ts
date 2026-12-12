@@ -6,6 +6,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { buildMacro } from "@shared/build";
 import { keepParam, PARAMS, type Command, type GroupId, type ParamId, type StepFx } from "@shared/contract";
 import { levelDb } from "@shared/meter";
 import { resolvePreset } from "@shared/presets";
@@ -29,6 +30,7 @@ function mock<T>(cmd: Command, read: (state: ReturnType<typeof freshState>) => T
 }
 
 const RUNNERS: Record<string, Implementations> = {
+  "build-macro": { "shared/build.ts buildMacro": buildMacro },
   params: {
     "shared/contract.ts PARAMS": () => PARAMS,
   },

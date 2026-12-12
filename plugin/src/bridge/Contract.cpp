@@ -123,27 +123,50 @@ juce::var toVar (const ParamSpec& spec)
 {
     switch (spec.type)
     {
+        case ParamType::integer:
+            return object ({ { "version", spec.version }, { "id", juce::String (spec.id) }, { "name", juce::String (spec.name) },
+                             { "type", "int" }, { "min", spec.min }, { "max", spec.max }, { "default", spec.def }, { "step", spec.step } });
         case ParamType::boolean:
-            return object ({ { "id", juce::String (spec.id) }, { "name", juce::String (spec.name) }, { "type", "bool" }, { "default", (int) spec.def } });
+            return object ({ { "version", spec.version }, { "id", juce::String (spec.id) }, { "name", juce::String (spec.name) }, { "type", "bool" }, { "default", (int) spec.def } });
         case ParamType::choice:
         {
             juce::Array<juce::var> choices;
             for (const auto& c : spec.choices)
                 choices.add (juce::String (c));
-            return object ({ { "id", juce::String (spec.id) }, { "name", juce::String (spec.name) }, { "type", "choice" }, { "choices", choices }, { "default", (int) spec.def } });
+            return object ({ { "version", spec.version }, { "id", juce::String (spec.id) }, { "name", juce::String (spec.name) }, { "type", "choice" }, { "choices", choices }, { "default", (int) spec.def } });
         }
         case ParamType::real:
             break;
     }
-    return object ({ { "id", juce::String (spec.id) }, { "name", juce::String (spec.name) }, { "type", "float" }, { "min", spec.min }, { "max", spec.max },
+    return object ({ { "version", spec.version }, { "id", juce::String (spec.id) }, { "name", juce::String (spec.name) }, { "type", "float" }, { "min", spec.min }, { "max", spec.max },
                      { "default", spec.def }, { "step", spec.step }, { "unit", unitId (spec.unit) } });
 }
 
 juce::var toVar (const EngineView& v)
 {
+    const auto& b = v.build;
+    juce::Array<juce::var> levers, pads, banks;
+    for (size_t i = 0; i < b.leverOn.size(); ++i)
+        levers.add (object ({ { "on", b.leverOn[i] }, { "type", b.leverType[i] } }));
+    for (const auto& bank : v.banks)
+    {
+        juce::Array<juce::var> sounds;
+        for (const auto& pad : bank.pads)
+            sounds.add (object ({ { "name", juce::String (pad.name) }, { "seconds", pad.seconds },
+                                  { "bpm", pad.bpm > 0 ? juce::var (pad.bpm) : juce::var() }, { "loaded", pad.loaded } }));
+        banks.add (object ({ { "name", juce::String (bank.name) }, { "kind", juce::String (bank.kind) },
+                             { "source", juce::String (bank.source) }, { "pads", sounds } }));
+    }
+    for (bool on : b.pads)
+        pads.add (on);
     return object ({
         { "version", 1 },
-        { "mode", kModeIds[(size_t) v.mode] },
+        { "mode", b.on ? "build" : kModeIds[(size_t) v.mode] },
+        { "baseMode", kModeIds[(size_t) v.mode] },
+        { "build", object ({ { "on", b.on }, { "amount", b.amount }, { "length", b.length }, { "drop", b.drop },
+                             { "levers", levers }, { "pads", pads }, { "bank", b.bank }, { "roll", b.roll },
+                             { "color", b.color }, { "colorType", b.colorType }, { "volume", b.volume },
+                             { "dropped", v.dropped }, { "banks", banks }, { "bankIndex", std::min (b.bank, banks.size() - 1) } }) },
         { "single", toVar (v.single) },
         { "step", toVar (v.step) },
         { "global", object ({ { "mix", v.mix }, { "output", v.output }, { "bypass", v.bypass } }) },

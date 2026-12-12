@@ -79,7 +79,7 @@ SingleFx defaultSingle();
 inline constexpr double kOutputMinDb = -24, kOutputMaxDb = 12;
 inline constexpr double kInternalBpmMin = 40, kInternalBpmMax = 240, kInternalBpmDefault = 124;
 
-enum class ParamType { real, boolean, choice };
+enum class ParamType { real, boolean, choice, integer };
 
 /** ParamSpec. */
 struct ParamSpec
@@ -90,6 +90,7 @@ struct ParamSpec
     double min = 0, max = 1, def = 0, step = 0;
     Unit unit = Unit::percent;
     std::vector<std::string> choices;
+    int version = 1;
 };
 
 /** PARAMS: every host parameter in host order. Never reorder or rename, only append. */
@@ -105,7 +106,7 @@ double paramValue (const ParamSpec& spec, double value);
 /** keepParam: param.set's parse, the value kept or why it is rejected. */
 std::variant<double, std::string> keepParam (std::string_view id, double value);
 
-/** The APVTS layout: PARAMS in order, each with version hint 1. */
+/** The APVTS layout: PARAMS in order, with each parameter’s AU version hint. */
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
 /** A value as the host shows it: "+3 st", "-12.5 ct", "42 %", "-35", "1.60x", "-6.0 dB", "3/16". */

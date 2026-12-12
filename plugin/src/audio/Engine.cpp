@@ -5,7 +5,7 @@
 namespace dfx
 {
 
-Engine::Engine (const ParamAtomics& p, const SharedGrid& g) : params (p), grid (g)
+Engine::Engine (const ParamAtomics& p, const SharedGrid& g, Banks& samples) : params (p), grid (g), banks (samples)
 {
 }
 
@@ -13,6 +13,7 @@ Engine::Controls Engine::read() const
 {
     constexpr auto relaxed = std::memory_order_relaxed;
     Controls c;
+    c.build = params.build();
     c.stepMode = params.mode->load (relaxed) >= 0.5f;
     c.bypass = params.bypass->load (relaxed) >= 0.5f;
     c.mix = params.mix->load (relaxed);
@@ -58,6 +59,10 @@ void Engine::prepare (double sampleRate)
     const auto c = read();
     // At most one change per input sample, plus the current and previous snapshots at wrap.
     automation.resize ((size_t) delay + 2);
+    motion.prepare (sampleRate);
+    buildChain.prepare (sampleRate);
+    buildReader = 0;
+    buildRan = heardDrop = false;
     latest = delayedReader = pitchReader = 0;
     automation[0] = { c };
     single.prepare (sampleRate, c.single);
@@ -69,6 +74,8 @@ void Engine::prepare (double sampleRate)
     lfo.snap (0);
     modeMix.prepare (sampleRate, kModeXfadeMs * 0.001);
     modeMix.snap (c.stepMode ? 1.0f : 0.0f);
+    buildMix.prepare (sampleRate, kModeXfadeMs * 0.001);
+    buildMix.snap (c.build.on ? 1.0f : 0.0f);
     bypassMix.prepare (sampleRate, kModeXfadeMs * 0.001);
     bypassMix.snap (c.bypass ? 1.0f : 0.0f);
     mix.prepare (sampleRate, 0.020);
@@ -100,13 +107,50 @@ const Engine::Controls& Engine::controlsAt (std::int64_t first, size_t& reader, 
     return snapshot.controls;
 }
 
+// Compute each envelope once, even while the shifter sleeps. The timeline supplies the same
+// frame to its analysis centre, to catch-up replay and to the fully delayed build chain.
+void Engine::analyseBuild (std::int64_t first, int n)
+{
+    while (n > 0)
+    {
+        int count = n;
+        const auto& c = controlsAt (first, buildReader, count);
+        if (first < 0)
+            count = std::min (count, (int) -first);
+        else if (c.build.on || motion.active())
+            for (int i = 0; i < count; ++i)
+            {
+                auto& t = timeline[(size_t) ((first + i) & timelineMask)];
+                t.build = motion.next (c.build, t.ppq, t.playing);
+            }
+        first += count;
+        n -= count;
+    }
+}
+
 void Engine::shift (std::int64_t first, float* left, float* right, float* outL, float* outR, int n)
 {
     // Signalsmith centres a transposition change inputLatency() samples behind its input.
     for (int done = 0; done < n;)
     {
         int m = n - done;
-        const float semitones = controlsAt (first + done - stretch.inputLatency(), pitchReader, m).shift;
+        const auto centre = first + done - stretch.inputLatency();
+        const auto& c = controlsAt (centre, pitchReader, m);
+        float semitones = c.shift;
+        if (c.build.on)
+        {
+            const auto time = std::max (centre, pitchFloor);
+            semitones = (float) momentAt (time).build.macro.pitch;
+            if (centre < pitchFloor)
+                m = std::min (m, (int) (pitchFloor - centre));
+            else
+            {
+                int same = 1;
+                while (same < m && (float) momentAt (centre + same).build.macro.pitch == semitones)
+                    ++same;
+                m = same;
+            }
+        }
         if (semitones != stretchShift)
         {
             stretchShift = semitones;
@@ -150,6 +194,35 @@ void Engine::process (float* left, float* right, int n, const Transport& transpo
         recordControls (first);
         int m = std::min (n - done, kChunk - (int) (first % kChunk));
         const auto& c = controlsAt (first - delay, delayedReader, m);
+        if (first < delay)
+            m = std::min (m, (int) (delay - first));
+        // The smooth macro can cross the pitch threshold between control changes.
+        // Start catch-up at that exact sample for every host block size.
+        if (first >= delay && (c.build.on || buildRan))
+        {
+            // Stop the shifter and tails exactly when the last audible sample has
+            // played. At 44.1 kHz neither the latency nor 10 ms ends on a chunk.
+            const auto splitFade = [&m] (dsp::Ramp ramp, bool on) {
+                ramp.target = on ? 1.0f : 0.0f;
+                if (ramp.value == ramp.target) return;
+                for (int i = 1; i < m; ++i)
+                    if (ramp.next() == ramp.target)
+                    {
+                        m = i;
+                        break;
+                    }
+            };
+            splitFade (bypassMix, c.bypass);
+            splitFade (buildMix, c.build.on);
+            const auto time = first - delay;
+            const bool pitched = momentAt (time).build.macro.pitch > 0;
+            for (int i = 1; i < m; ++i)
+                if ((momentAt (time + i).build.macro.pitch > 0) != pitched)
+                {
+                    m = i;
+                    break;
+                }
+        }
         auto t = transport;
         if (t.playing)
             t.ppq += done * t.beatsPerSample;
@@ -175,15 +248,28 @@ void Engine::chunk (float* left, float* right, int n, const Transport& transport
     {
         capture.push (left[i], right[i]);
         timeline[(size_t) ((first + i) & timelineMask)] = {
-            transport.playing ? transport.ppq + i * transport.beatsPerSample : transport.ppq, transport.beatsPerSample, transport.playing
+            transport.playing ? transport.ppq + i * transport.beatsPerSample : transport.ppq, transport.beatsPerSample, transport.playing, {}
         };
     }
 
+    analyseBuild (first - stretch.inputLatency(), n);
+    const auto delayed = first - delay;
+    pitchFloor = std::max ((std::int64_t) 0, delayed);
+    const bool buildRuns = delayed >= 0 && ! (bypassMix.value == 1 && c.bypass) && (c.build.on || buildMix.value > 0);
+    if (buildRuns && ! buildRan)
+        buildChain.reset();
+    if (! buildRuns && delayed >= 0)
+        buildChain.sampler.observe (c.build);
+    buildRan = buildRuns;
+    heardDrop = buildRuns && momentAt (delayed + n - 1).build.dropped;
+
     // The modes: each runs while it is heard, and starts again from silence.
+    buildMix.target = c.build.on ? 1.0f : 0.0f;
     modeMix.target = c.stepMode ? 1.0f : 0.0f;
     bypassMix.target = c.bypass ? 1.0f : 0.0f;
     const bool bypassed = bypassMix.value == 1.0f && bypassMix.target == 1.0f;
-    const bool singleRuns = ! bypassed && (modeMix.value < 1.0f || modeMix.target < 1.0f);
+    const bool baseRuns = ! bypassed && (buildMix.value < 1.0f || buildMix.target < 1.0f);
+    const bool singleRuns = baseRuns && (modeMix.value < 1.0f || modeMix.target < 1.0f);
     single.setTargets (c.single);
     if (singleRuns && ! singleRan)
         single.reset();
@@ -191,7 +277,8 @@ void Engine::chunk (float* left, float* right, int n, const Transport& transport
     // PITCH's shifter plays only while PITCH is heard: at 0 st 0 ct, off, at MIX 0 or in STEP it
     // rests, and the dry stands in for it. The delayed wet level and target decide when it wakes.
     float shiftedL[kChunk], shiftedR[kChunk];
-    const bool shifts = singleRuns && single.hearsPitch();
+    const bool shifts = (singleRuns && single.hearsPitch())
+                        || (buildRuns && momentAt (delayed).build.macro.pitch > 0);
     if (shifts)
     {
         if (! shifterLive)
@@ -201,7 +288,6 @@ void Engine::chunk (float* left, float* right, int n, const Transport& transport
     shifterLive = shifts;
 
     // The delayed timeline: its input, and FX_LFO's sine at each sample's ppq.
-    const std::int64_t delayed = first - delay;
     float dryL[kChunk], dryR[kChunk], sine[kChunk];
     double ppqs[kChunk];
     for (int i = 0; i < n; ++i)
@@ -225,7 +311,7 @@ void Engine::chunk (float* left, float* right, int n, const Transport& transport
     }
     singleRan = singleRuns;
 
-    const bool stepRuns = ! bypassed && (modeMix.value > 0.0f || modeMix.target > 0.0f);
+    const bool stepRuns = baseRuns && (modeMix.value > 0.0f || modeMix.target > 0.0f);
     float stepL[kChunk], stepR[kChunk];
     step.setControls (c.steps);
     if (stepRuns)
@@ -247,6 +333,8 @@ void Engine::chunk (float* left, float* right, int n, const Transport& transport
     }
     stepRan = stepRuns;
 
+    const auto* sounds = banks.acquire (banks.clamp (c.build.bank));
+
     // MIX, OUTPUT, BYPASS.
     mix.target = c.mix;
     gain.target = c.gain;
@@ -255,6 +343,20 @@ void Engine::chunk (float* left, float* right, int n, const Transport& transport
         const float mw = modeMix.next(), bw = bypassMix.next(), m = mix.next(), g = gain.next();
         float l = mw == 0.0f ? singleL[i] : mw == 1.0f ? stepL[i] : singleL[i] + mw * (stepL[i] - singleL[i]);
         float r = mw == 0.0f ? singleR[i] : mw == 1.0f ? stepR[i] : singleR[i] + mw * (stepR[i] - singleR[i]);
+        const float build = buildMix.next();
+        if (buildRuns && build > 0)
+        {
+            const auto& t = momentAt (delayed + i);
+            const Pair dry { dryL[i], dryR[i] };
+            const Pair pitched = shifts ? Pair { shiftedL[i], shiftedR[i] } : dry;
+            Pair space {};
+            const auto bus = buildChain.sampler.process (c.build, sounds, t.ppq, t.beatsPerSample, t.playing, t.build.fireD, space);
+            auto wet = buildChain.process (dry, pitched, t.build, t.ppq, t.beatsPerSample, space);
+            wet[0] += bus[0];
+            wet[1] += bus[1];
+            l = build == 1 ? wet[0] : l + build * (wet[0] - l);
+            r = build == 1 ? wet[1] : r + build * (wet[1] - r);
+        }
         if (m != 1.0f)
         {
             l = dryL[i] + m * (l - dryL[i]);

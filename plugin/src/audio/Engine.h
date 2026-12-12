@@ -1,6 +1,6 @@
 #pragma once
 
-// The audio engine (shared/contract.ts § Modes, § Global): SINGLE and STEP, the 10 ms mode
+// The audio engine (shared/contract.ts § Modes, § Global): SINGLE, STEP, BUILD UPS, the 10 ms mode
 // crossfade, MIX, OUTPUT and BYPASS, at PITCH's constant latency.
 //
 // Two timelines. The live one is what arrives: it goes into the capture (the input's last 20 s)
@@ -15,6 +15,7 @@
 // chunk. prepare() allocates; process() never allocates, locks or logs.
 
 #include "../domain/PluginState.h"
+#include "BuildChain.h"
 #include "Capture.h"
 #include "Dsp.h"
 #include "SingleChain.h"
@@ -39,7 +40,7 @@ struct Transport
 class Engine
 {
 public:
-    Engine (const ParamAtomics& params, const SharedGrid& grid);
+    Engine (const ParamAtomics& params, const SharedGrid& grid, Banks& banks);
 
     /** Allocates the capture, the timeline, the shifter and the reverbs; the smoothers snap to the
         parameters. Not on the audio thread. */
@@ -56,6 +57,8 @@ public:
         what the host's delay compensation lets the user hear then (shared/contract.ts § Transport). */
     Transport heard() const { return heardAtBlock; }
 
+    bool dropped() const { return heardDrop; }
+
     static constexpr int kChunk = SingleChain::kMaxChunk;
     static_assert (kChunk == StepEngine::kMaxChunk);
 
@@ -65,6 +68,7 @@ private:
     {
         double ppq = 0, beatsPerSample = 0;
         bool playing = false;
+        BuildFrame build;
     };
 
     /** What the audio thread reads of the parameters, once a chunk. */
@@ -72,6 +76,7 @@ private:
     {
         bool stepMode = false, bypass = false;
         float mix = 1, gain = 1;
+        BuildControls build;
         SingleControls single {};
         float shift = 0;   // PITCH's semitones and cents
         StepControls steps;
@@ -89,6 +94,7 @@ private:
     const Controls& controlsAt (std::int64_t first, size_t& reader, int& n) const;
 
     void chunk (float* left, float* right, int n, const Transport& transport, const Controls& c, Analyser* inputTap, Analyser* outputTap);
+    void analyseBuild (std::int64_t first, int n);
     void shift (std::int64_t first, float* left, float* right, float* outL, float* outR, int n);
     /** The shifter, back from a rest: it plays the capture's last `catchUp` samples before `first`. */
     void catchUpShifter (std::int64_t first);
@@ -96,6 +102,7 @@ private:
 
     const ParamAtomics& params;
     const SharedGrid& grid;
+    Banks& banks;
 
     double rate = 48000;
     int delay = 0;
@@ -112,13 +119,18 @@ private:
     bool shifterLive = true;   // it played the last chunk, so its output is the input `delay` before
     int catchUp = 0;
 
+    BuildMotion motion;
+    BuildChain buildChain;
+    bool buildRan = false, heardDrop = false;
+    size_t buildReader = 0;
+    std::int64_t pitchFloor = 0;
     SingleChain single;
     bool singleRan = true;
     StepEngine step;
     bool stepRan = true;
 
     dsp::Smoothed lfo;   // FX_LFO's sine on the delayed timeline, 5 ms against transport jumps
-    dsp::Ramp modeMix, bypassMix;
+    dsp::Ramp modeMix, buildMix, bypassMix;
     dsp::Smoothed mix, gain;
 };
 

@@ -18,6 +18,28 @@ namespace
     }
 }
 
+BuildControls ParamAtomics::build() const
+{
+    BuildControls b;
+    b.on = buildOn->load() >= 0.5f;
+    b.drop = drop->load() >= 0.5f;
+    b.amount = plain (amount);
+    b.length = (int) length->load();
+    b.bank = (int) bank->load();
+    b.roll = (int) roll->load();
+    b.color = plain (color);
+    b.colorType = (int) colorType->load();
+    b.volume = plain (volume);
+    for (size_t i = 0; i < b.pads.size(); ++i)
+        b.pads[i] = pads[i]->load() >= 0.5f;
+    for (size_t i = 0; i < b.leverOn.size(); ++i)
+    {
+        b.leverOn[i] = leverOn[i]->load() >= 0.5f;
+        b.leverType[i] = (int) leverType[i]->load();
+    }
+    return b;
+}
+
 void SharedGrid::set (const StepFx& fx)
 {
     steps.store (fx.steps, std::memory_order_relaxed);
@@ -36,10 +58,27 @@ StepFx SharedGrid::read() const
     return fx;
 }
 
-PluginState::PluginState (juce::AudioProcessor& processor, bool isStandalone)
-    : apvts (processor, nullptr, kStateType, createLayout()), standalone (isStandalone)
+PluginState::PluginState (juce::AudioProcessor& processor, bool isStandalone, const juce::File& catalog)
+    : apvts (processor, nullptr, kStateType, createLayout()), standalone (isStandalone), banks (catalog)
 {
     const auto raw = [this] (const std::string& id) { return apvts.getRawParameterValue (id); };
+    params.buildOn = raw ("build.on");
+    params.amount = raw ("build.amount");
+    params.length = raw ("build.length");
+    params.drop = raw ("build.drop");
+    params.bank = raw ("sampler.bank");
+    params.roll = raw ("sampler.roll");
+    params.color = raw ("sampler.color");
+    params.colorType = raw ("sampler.colorType");
+    params.volume = raw ("sampler.volume");
+    for (size_t i = 0; i < params.pads.size(); ++i)
+        params.pads[i] = raw (std::string ("sampler.pad.") + (char) ('a' + i));
+    for (size_t i = 0; i < params.leverOn.size(); ++i)
+    {
+        const auto id = "build.lever" + std::to_string (i + 1);
+        params.leverOn[i] = raw (id + ".on");
+        params.leverType[i] = raw (id + ".type");
+    }
     params.mode = raw ("mode");
     params.mix = raw ("mix");
     params.output = raw ("output");
@@ -205,6 +244,9 @@ EngineView PluginState::view() const
     v.mode = params.mode->load() >= 0.5f ? Mode::step : Mode::single;
     v.single = single();
     v.step = stepFx();
+    v.build = params.build();
+    v.dropped = dropped.load();
+    v.banks = banks.view();
     v.mix = plain (params.mix);
     v.output = plain (params.output);
     v.bypass = params.bypass->load() >= 0.5f;

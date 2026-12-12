@@ -28,13 +28,12 @@ export const EVENT_HOVER = "dfx_hover";
 export type HostHover = { x: number; y: number } | null;
 
 // ---------------------------------------------------------------------------------------------
-// Modes. One mode processes at a time: SINGLE runs the effect chain, STEP runs the step grid. The
-// header's switch sets the `mode` parameter; on a change the two modes' outputs crossfade over
-// MODE_XFADE_MS (both process during the fade), so a switch never clicks.
+// Modes. The host's mode parameter selects SINGLE or STEP. build.on overrides either
+// with BUILD UPS. Both sides of a transition process during MODE_XFADE_MS.
 
 export const MODES = ["single", "step"] as const;
 export type Mode = (typeof MODES)[number];
-export const MODE_LABELS: Record<Mode, string> = { single: "SINGLE", step: "STEP FX" };
+export const MODE_LABELS: Record<Mode | "build", string> = { single: "SINGLE", step: "STEP FX", build: "BUILD UPS" };
 export const MODE_XFADE_MS = 10;
 
 // ---------------------------------------------------------------------------------------------
@@ -367,7 +366,7 @@ export type GlobalParams = {
 // layout, which is the host's parameter order: never reorder it or rename an id, only append. So
 // the order is the globals, the SINGLE kinds of the first release, the STEP rows, then the SINGLE
 // kinds added since (SINGLE_KINDS_AFTER_STEP), each kind's on, amount, a and b.
-// Every id has version hint 1. Values cross the bridge in the units of their spec (plain values):
+// The first 53 ids keep AU version 1. BUILD UPS appends version 2 after DELAY. Values cross the bridge in the units of their spec (plain values):
 // a bool is 0 or 1, a choice its index.
 
 export type SingleParamId = `${SingleFxKind}.${SingleSlot}`;
@@ -376,19 +375,101 @@ export type StepParamId =
   | `step.${(typeof STEP_AMOUNT_KINDS)[number]}.amount`
   | `step.${(typeof STEP_OPTION_KINDS)[number]}.option`;
 export type GlobalParamId = "mode" | "mix" | "output" | "bypass";
-export type ParamId = GlobalParamId | SingleParamId | StepParamId;
 
-export type ParamSpec =
+// ---------------------------------------------------------------------------------------------
+// BUILD UPS. All controls follow the same sample as the delayed input. Enter and leave over
+// MODE_XFADE_MS. Stopped modes lose their tails. At rest the delayed bits pass unchanged.
+// buildMacro(b) in shared/build.ts, after smoothing amount over 20 ms, in signal order:
+// - Signalsmith PITCH shifts 12 clamp(4b - 3)^2 semitones, sleeping at zero, latency unchanged.
+// - TPT HPF (k=1) at 20 * 100^b Hz, bypassed at zero.
+// - ROLL depth clamp(2b - 1), with 1/2/4/8 cycles per beat from 0/.7/.85/.95. Subtract
+//   depth from unity gain in the second half of each delayed ppq cycle, edges smoothed 2 ms.
+// - Add fixed-seed Mulberry32 white noise through a TPT band-pass (k=.7, 400 * 20^n Hz),
+//   at .25 n^2 RMS, n = clamp((b - .25) / .75). All clamps here are to [0,1].
+// - Send .6 b^2 to a dedicated stereo reverb (room .85, damping .3, fully wet), add its
+//   return, then SPIRAL, then the sampler bus, then the usual MIX and OUTPUT.
+//
+// A held lever raises its contribution through a 20 ms smoother. Take the maximum per type,
+// never the sum. NOISE and FILTER reach 1, REVERB .6, ROLL 1 at 4 cycles/beat, PITCH +12.
+// SPIRAL sends the build output to a stereo echo, adding the return. Tap 1/4 beat on press,
+// halved each elapsed beat to 1/32, with DelayTap crossfades. Feedback .8 through a 4 kHz
+// one-pole. Release fades the send, allowing the line to ring out.
+//
+// DROP arms on a rising edge. Freeze the phrase length at that instant (4 beats per bar).
+// Land on the first strictly subsequent multiple of that length in delayed ppq, immediately
+// when stopped. Fire D there, mark dropped, fade all build effects including tails to zero
+// in 10 ms and ignore macro and levers until amount crosses from >= .05 to < .05.
+// A DROP at zero remains latched until that crossing. Pads remain available.
+// Pads A..D are independent one-shots. A rising edge restarts the corresponding sample at
+// frame zero, fading the previous read over 2 ms. Linear interpolation at host BPM / pad BPM,
+// or unity when bpm is null. Changing banks stops the voices. While playing, SAMPLE ROLL
+// repeats the last trigger on multiples of r beats, strictly after engagement (OFF disables).
+// Smooth COLOR c for 20 ms. FILTER uses LP 20000 * .01^(-c) for negative c, HP 20 * 1000^c
+// for positive c, bypass at zero. PITCH multiplies playback speed by 2^c. Negative DECAY
+// multiplies each voice by exp(-ageSeconds / (2 * .02^(-c))). Positive SWING delays every
+// second retrigger by c*r/3 beats. ECHO sends |c| to a .75 beat echo with .5 feedback.
+// SPACE sends |c| to the build reverb. Volume in dB. Add the bus after the build effects.
+// BANK selects a zero-based index, clamped to the last bank for playback only. Four pads
+// per bank. User banks precede 909 FACTORY (CLAP, SNARE, OPEN HAT, CRASH) and BUILD FACTORY
+// (NOISE RISER, SWEEP DOWN, SUB BOOM, REVERSE CRASH). The mock's ?banks=demo substitutes
+// 11 user banks with design labels only.
+// Read ~/Library/Application Support/<product name>/banks.json at construction. Version 1
+// contains banks with name, kind and four {name, path (absolute), bpm (nullable)} pads.
+// Reserve two of the 64 indices for factory synthesis at prepare. Decode only the selected
+// user bank (WAV/AIFF, at most 120 s, resampled to engine rate) on a worker. Missing,
+// unreadable and pending pads are silent and report loaded=false. No paths cross the bridge.
+// 909 FACTORY uses noise bursts, pitched bodies and metallic square waves. BUILD FACTORY
+// has a 4 s rising band-pass, 2 s falling noise, a 1.5 s sine from 50 to 35 Hz and the
+// reversed 909 crash. All synthesis uses fixed seeds.
+//
+// BUILD UPS takes precedence over the two-position mode parameter. Its saved normalized
+// automation stays intact. The UI sees both the effective mode and the underlying baseMode.
+// DROP and the four pads are momentary: send 1 on press and 0 on release.
+export const LEVER_TYPES = ["NOISE UP", "FILTER UP", "SPIRAL UP", "REVERB UP", "ROLL UP", "PITCH UP"] as const;
+export const ROLL_RATES = ["OFF", "1/8", "1/4", "1/2", "1", "2", "1/6", "1/3", "2/3", "3/4", "4"] as const;
+export const COLOR_TYPES = ["FILTER", "PITCH", "DECAY", "SWING", "ECHO", "SPACE"] as const;
+export const BUILD_LENGTHS = ["4", "8", "16", "32"] as const;
+export const PAD_IDS = ["a", "b", "c", "d"] as const;
+export type BuildParamId =
+  | `build.${"on" | "amount" | "length" | "drop"}`
+  | `build.lever${1 | 2 | 3}.${"on" | "type"}`
+  | `sampler.${"bank" | "roll" | "color" | "colorType" | "volume"}`
+  | `sampler.pad.${(typeof PAD_IDS)[number]}`;
+export type ParamId = GlobalParamId | SingleParamId | StepParamId | BuildParamId;
+
+export type Pad = { name: string; seconds: number; bpm: number | null; loaded: boolean };
+export type Bank = { name: string; kind: "classic" | "basic" | "complex"; source: "user" | "factory"; pads: Pad[] };
+export type BuildState = {
+  on: boolean;
+  amount: number;
+  length: number;
+  drop: boolean;
+  levers: { on: boolean; type: number }[];
+  bank: number;
+  pads: boolean[];
+  roll: number;
+  color: number;
+  colorType: number;
+  volume: number;
+  dropped: boolean;
+  banks: Bank[];
+  bankIndex: number;
+};
+
+type ParamDefinition =
+  | { id: ParamId; name: string; type: "int"; min: number; max: number; step: 1; default: number }
   | { id: ParamId; name: string; type: "float"; min: number; max: number; default: number; step: number; unit: Unit }
   | { id: ParamId; name: string; type: "bool"; default: 0 | 1 }
   | { id: ParamId; name: string; type: "choice"; choices: readonly string[]; default: number };
 
-function knobParam(id: ParamId, name: string, k: KnobSpec): ParamSpec {
+export type ParamSpec = ParamDefinition & { version: number };
+
+function knobParam(id: ParamId, name: string, k: KnobSpec): ParamDefinition {
   return { id, name, type: "float", min: k.min, max: k.max, default: k.default, step: k.step, unit: k.unit };
 }
 
 /** A SINGLE kind's on, amount, a and b. */
-function singleParams(kind: SingleFxKind): ParamSpec[] {
+function singleParams(kind: SingleFxKind): ParamDefinition[] {
   const spec = SINGLE_FX_SPECS[kind];
   return [
     { id: `${kind}.on`, name: `${spec.label} ON`, type: "bool", default: 1 },
@@ -400,7 +481,7 @@ function singleParams(kind: SingleFxKind): ParamSpec[] {
 
 function buildParams(): readonly ParamSpec[] {
   const afterStep: readonly SingleFxKind[] = SINGLE_KINDS_AFTER_STEP;
-  const out: ParamSpec[] = [
+  const out: ParamDefinition[] = [
     { id: "mode", name: "MODE", type: "choice", choices: MODES.map((m) => MODE_LABELS[m]), default: 0 },
     { id: "mix", name: "MIX", type: "float", min: 0, max: 1, default: 1, step: 0, unit: "%" },
     { id: "output", name: "OUTPUT", type: "float", min: OUTPUT_DB.min, max: OUTPUT_DB.max, default: 0, step: 0, unit: "dB" },
@@ -413,7 +494,27 @@ function buildParams(): readonly ParamSpec[] {
     if (spec.amount) out.push({ id: `step.${kind}.amount` as ParamId, name: `STEP ${spec.label} ${spec.amount.label}`, type: "float", min: 0, max: 1, default: spec.amount.default, step: 0, unit: "%" });
     if (spec.options.length) out.push({ id: `step.${kind}.option` as ParamId, name: `STEP ${spec.label} ${spec.optionLabel ?? ""}`.trimEnd(), type: "choice", choices: spec.options, default: spec.option });
   }
-  return [...out, ...afterStep.flatMap(singleParams)];
+  const build: ParamDefinition[] = [
+    { id: "build.on", name: "BUILD UPS", type: "bool", default: 0 },
+    { id: "build.amount", name: "BUILD", type: "float", min: 0, max: 1, default: 0, step: 0, unit: "%" },
+    { id: "build.length", name: "BUILD LENGTH", type: "choice", choices: BUILD_LENGTHS, default: 1 },
+    { id: "build.drop", name: "DROP", type: "bool", default: 0 },
+  ];
+  const levers = [1, 2, 3] as const;
+  for (const i of levers) build.push({ id: `build.lever${i}.on`, name: `LEVER ${i}`, type: "bool", default: 0 });
+  for (const i of levers) build.push({ id: `build.lever${i}.type`, name: `LEVER ${i} TYPE`, type: "choice", choices: LEVER_TYPES, default: i - 1 });
+  build.push({ id: "sampler.bank", name: "BANK", type: "int", min: 0, max: 63, default: 0, step: 1 });
+  for (const pad of PAD_IDS) build.push({ id: `sampler.pad.${pad}`, name: `PAD ${pad.toUpperCase()}`, type: "bool", default: 0 });
+  build.push(
+    { id: "sampler.roll", name: "SAMPLE ROLL", type: "choice", choices: ROLL_RATES, default: 0 },
+    { id: "sampler.color", name: "COLOR FX", type: "float", min: -1, max: 1, default: 0, step: 0, unit: "bipolar" },
+    { id: "sampler.colorType", name: "COLOR FX TYPE", type: "choice", choices: COLOR_TYPES, default: 0 },
+    { id: "sampler.volume", name: "SAMPLER VOLUME", type: "float", min: -40, max: 6, default: 0, step: 0, unit: "dB" },
+  );
+  return [
+    ...[...out, ...afterStep.flatMap(singleParams)].map((p) => ({ ...p, version: 1 })),
+    ...build.map((p) => ({ ...p, version: 2 })),
+  ];
 }
 
 /** Every host parameter, in host order. */
@@ -433,6 +534,7 @@ export function paramValue(spec: ParamSpec, value: number): number {
       return value >= 0.5 ? 1 : 0;
     case "choice":
       return Math.min(spec.choices.length - 1, Math.max(0, Math.floor(value + 0.5)));
+    case "int":
     case "float": {
       const clamped = Math.min(spec.max, Math.max(spec.min, value));
       return spec.step > 0 ? Math.min(spec.max, Math.max(spec.min, spec.min + Math.floor((clamped - spec.min) / spec.step + 0.5) * spec.step)) : clamped;
@@ -546,7 +648,9 @@ export type TransportTick = {
 
 export type EngineState = {
   version: 1;
-  mode: Mode;
+  mode: Mode | "build";
+  baseMode: Mode;
+  build: BuildState;
   single: SingleFx;
   /** The grid with each row's on, amount and option from its parameters. */
   step: StepFx;

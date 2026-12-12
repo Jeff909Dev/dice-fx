@@ -8,6 +8,7 @@ import {
   SINGLE_FX_KINDS,
   SPECTRUM_BANDS,
   STEP_FX_KINDS,
+  type BuildState,
   type Command,
   type CommandResult,
   type HostHover,
@@ -59,6 +60,17 @@ export function parseCommandResult(raw: unknown): CommandResult {
 
 const isSlot = (s: unknown) => isRecord(s) && typeof s.on === "boolean" && isNumber(s.amount) && isNumber(s.a) && isNumber(s.b);
 const isRow = (r: unknown) => isRecord(r) && typeof r.on === "boolean" && Array.isArray(r.steps) && isNumber(r.amount) && isNumber(r.option);
+const isPad = (p: unknown) =>
+  isRecord(p) && typeof p.name === "string" && isNumber(p.seconds) && (p.bpm === null || isNumber(p.bpm)) && typeof p.loaded === "boolean";
+const isBank = (b: unknown) =>
+  isRecord(b) && typeof b.name === "string" && (b.source === "factory" || b.source === "user") &&
+  (b.kind === "basic" || b.kind === "classic" || b.kind === "complex") && Array.isArray(b.pads) && b.pads.length === 4 && b.pads.every(isPad);
+const isBuild = (b: unknown): b is BuildState =>
+  isRecord(b) && typeof b.on === "boolean" && typeof b.drop === "boolean" && typeof b.dropped === "boolean" &&
+  [b.amount, b.length, b.bank, b.bankIndex, b.roll, b.color, b.colorType, b.volume].every(isNumber) &&
+  Array.isArray(b.levers) && b.levers.length === 3 && b.levers.every((l) => isRecord(l) && typeof l.on === "boolean" && isNumber(l.type)) &&
+  Array.isArray(b.pads) && b.pads.length === 4 && b.pads.every((p) => typeof p === "boolean") &&
+  Array.isArray(b.banks) && b.banks.every(isBank);
 const isBandList = (b: unknown) => Array.isArray(b) && b.length === SPECTRUM_BANDS && b.every(isNumber);
 const isSide = (s: unknown) =>
   isRecord(s) && isBandList(s.bands) && (s.side === undefined || isBandList(s.side)) && isNumber(s.min) && isNumber(s.max) && isNumber(s.rms);
@@ -68,7 +80,9 @@ const EVENT_GUARDS: { [E in EngineEventName]: (payload: unknown) => payload is E
   state: (p): p is EngineEventMap["state"] =>
     isRecord(p) &&
     p.version === 1 &&
-    (MODES as readonly unknown[]).includes(p.mode) &&
+    (MODES as readonly unknown[]).includes(p.baseMode) &&
+    isBuild(p.build) &&
+    p.mode === (p.build.on ? "build" : p.baseMode) &&
     isRecord(p.single) &&
     SINGLE_FX_KINDS.every((k) => isSlot((p.single as Record<string, unknown>)[k])) &&
     isRecord(p.step) &&

@@ -10,6 +10,8 @@ import {
   DELAY_FEEDBACK,
   DELAY_TIMES,
   FX_LFO_BEATS,
+  LEVER_TYPES,
+  PAD_IDS,
   SPECTRUM_BANDS,
   STEP_ECHO_TIME_BEATS,
   STEP_RATE_BEATS,
@@ -22,6 +24,7 @@ import {
 } from "@shared/contract";
 import { spectrumDb, spectrumEdges } from "@shared/spectrum";
 import { patternBeats, stepAt } from "@shared/step-fx";
+import { buildMacro } from "@shared/build";
 import { filterCutoffHz } from "../../domain/single-fx";
 
 const EDGES = spectrumEdges();
@@ -324,6 +327,101 @@ function step(loop: Stereo, state: EngineState, ppq: number, playing: boolean, d
   };
 }
 
+/** Short visual bursts, independent of the transport. Observe commands as well as frames
+ * so a pad pressed and released between two ticks still makes a mark on the picture. */
+function createPadVoices() {
+  const age = PAD_IDS.map(() => Infinity);
+  let previous: EngineState["build"] | undefined;
+
+  function observe({ build, mode, global }: EngineState) {
+    const active = mode === "build" && !global.bypass;
+    if (!active || previous?.bankIndex !== build.bankIndex) age.fill(Infinity);
+    if (active) {
+      build.pads.forEach((down, i) => {
+        if (down && !previous?.pads[i]) age[i] = 0;
+      });
+      if (previous && !previous.dropped && build.dropped) age[3] = 0;
+    }
+    previous = build;
+  }
+
+  function mix(wet: Stereo, { build }: EngineState, dt: number) {
+    const bank = build.banks[build.bankIndex]!;
+    for (const [i, elapsed] of age.entries()) {
+      const pad = bank.pads[i]!;
+      if (!pad.loaded || elapsed >= (pad.seconds || 0.5)) continue;
+      const power = 0.008 * fromDb(build.volume) * Math.exp(-14 * elapsed);
+      const centre = 900 * 2 ** i;
+      for (let k = 0; k < SPECTRUM_BANDS; k++) wet.mid[k]! += power * bump(CENTRES[k]!, centre, 1);
+      age[i] = elapsed + dt;
+    }
+    return wet;
+  }
+  return { observe, mix };
+}
+
+type BuildMemory = { spiral: History; start: number | null; tail: Bands };
+
+function buildSpectrum(loop: Stereo, { build }: EngineState, ppq: number, dt: number, mem: BuildMemory, frame: number): Stereo {
+  const m = buildMacro(build.dropped ? 0 : build.amount);
+  let spiral = false;
+  if (build.dropped) {
+    mem.spiral.length = 0;
+    mem.tail.fill(0);
+  } else {
+    for (const lever of build.levers) {
+      if (!lever.on) continue;
+      switch (LEVER_TYPES[lever.type]) {
+        case "NOISE UP": m.noise = 1; break;
+        case "FILTER UP": m.filter = 1; break;
+        case "SPIRAL UP": spiral = true; break;
+        case "REVERB UP": m.verb = 0.6; break;
+        case "ROLL UP": m.roll = 1; m.cycles = 4; break;
+        case "PITCH UP": m.pitch = 12; break;
+      }
+    }
+  }
+  const gate = wrap(ppq * m.cycles, 1) >= 0.5 ? 1 - m.roll : 1;
+  const process = (p: Bands) => {
+    const pitched = m.pitch ? shifted(p, (m.pitch / 12) * BANDS_PER_OCTAVE) : p;
+    const hp = m.filter ? filtered(pitched, 20 * 100 ** m.filter, true, 0) : pitched;
+    return hp.map((x) => x * gate ** 2);
+  };
+  const mid = process(loop.mid);
+  const side = process(loop.side);
+  // One noise source shared by L and R. Spread its power across the passband.
+  if (m.noise) {
+    const centre = 400 * 20 ** m.noise;
+    const shape = CENTRES.map((hz) => bump(hz, centre, 0.85));
+    const scale = (0.25 * m.noise ** 2) ** 2 / shape.reduce((a, x) => a + x, 0);
+    for (let k = 0; k < SPECTRUM_BANDS; k++) mid[k]! += scale * shape[k]! * jitter(frame, k);
+  }
+  const keep = 10 ** (-6 * dt / 3);
+  for (let k = 0; k < SPECTRUM_BANDS; k++) {
+    mem.tail[k] = keep * mem.tail[k]! + (1 - keep) * mid[k]! * m.verb;
+    mid[k]! += mem.tail[k]!;
+    side[k]! += 0.8 * mem.tail[k]!;
+  }
+  // The spiral's tap halves each beat. Do not accumulate history on a stopped clock.
+  if (!spiral || ppq <= (mem.spiral.at(-1)?.ppq ?? -Infinity)) {
+    mem.spiral.length = 0;
+    mem.start = null;
+  }
+  if (spiral) {
+    mem.start ??= ppq;
+    const tap = 0.25 / 2 ** Math.min(3, Math.floor(ppq - mem.start));
+    const echo = heard(mem.spiral, ppq - tap);
+    for (let k = 0; k < SPECTRUM_BANDS; k++) {
+      const back = 0.8 ** 2 * echo[k]! * ECHO_DAMP[k]!;
+      mid[k]! += back;
+      side[k]! += back * 0.5;
+    }
+    mem.spiral.push({ ppq, p: mid.slice() });
+    while (mem.spiral[0]!.ppq < ppq - 0.5) mem.spiral.shift();
+  }
+  return { mid, side };
+}
+
 const levels = (p: Bands) => Array.from(p, (x) => spectrumDb(Math.max(x, FLOOR)));
 
 /** The mid's and the side's bands as levels, and a waveform column whose RMS follows the power and whose peaks sit 8 dB or so over it, as a track's do. */
@@ -334,6 +432,7 @@ function sideOf({ mid, side }: Stereo, attack: number): SpectrumSide {
 }
 
 export type MockAnalyser = {
+  observe(state: EngineState): void;
   /** The frame at `ppq`, `dt` seconds after the last one. */
   frame(state: EngineState, ppq: number, playing: boolean, dt: number): SpectrumFrame;
 };
@@ -342,9 +441,18 @@ export function createMockAnalyser(): MockAnalyser {
   const history: History = [];
   const singleMemory: SingleMemory = { slow: bands(), tail: bands(), clock: 0, echo: [] };
   const stepMemory: StepMemory = { echo: [], tail: bands() };
+  const pads = createPadVoices();
+  const buildMemory: BuildMemory = { spiral: [], start: null, tail: bands() };
   let n = 0;
   return {
+    observe: pads.observe,
     frame(state, ppq, playing, dt) {
+      pads.observe(state);
+      if (state.global.bypass || state.mode !== "build") {
+        buildMemory.spiral.length = 0;
+        buildMemory.start = null;
+        buildMemory.tail.fill(0);
+      }
       n++;
       // The Standalone's input is DEMO, which plays only while its clock plays.
       const silent = state.standalone && !playing;
@@ -361,7 +469,9 @@ export function createMockAnalyser(): MockAnalyser {
         ? loop
         : state.mode === "single"
           ? single(loop, state, ppq, dt, singleMemory)
-          : step(loop, state, ppq, playing, dt, history, stepMemory);
+          : state.mode === "build"
+            ? pads.mix(buildSpectrum(loop, state, ppq, dt, buildMemory, n), state, dt)
+            : step(loop, state, ppq, playing, dt, history, stepMemory);
       const gain = state.global.bypass ? 1 : fromDb(state.global.output);
       const mix = state.global.bypass ? 1 : state.global.mix;
       const out: Stereo = {

@@ -1,7 +1,7 @@
 /**
  * Every control of the contract on screen, whole and reachable, at the plugin's default size and at
  * its minimum: each host parameter (PARAMS) has an element carrying its data-param, in the mode that
- * shows it (the chain in SINGLE, the STEP rows in STEP FX, mode, MIX, OUTPUT and BYPASS in both).
+ * shows it. The two mode parameters, MIX, OUTPUT and BYPASS belong to all three modes.
  * Each one must be inside the window and inside every box that clips it, and be what the pointer
  * hits at its centre. In STEP FX the grid's own controls (STEPS, RATE, what the dice deals for,
  * DENSITY, the dice, CLEAR) and every cell are held to the same, at 16 and at 32 steps.
@@ -56,15 +56,21 @@ const GRID_CONTROLS = [
   ["every cell", "[data-step-cell]"],
 ];
 
-const isSingle = (id) => SINGLE_FX_KINDS.some((kind) => id.startsWith(`${kind}.`));
-const shown = (mode) => PARAMS.filter((p) => (mode === "step" ? !isSingle(p.id) : !p.id.startsWith("step.")));
+const common = new Set(["mode", "build.on", "mix", "output", "bypass"]);
+const shown = (mode) => PARAMS.filter(({ id }) => {
+  if (common.has(id)) return true;
+  if (mode === "single") return SINGLE_FX_KINDS.some((kind) => id.startsWith(`${kind}.`));
+  if (mode === "step") return id.startsWith("step.");
+  return id.startsWith("build.") || id.startsWith("sampler.");
+});
 
 export async function controlsChecks({ openPage, baseUrl, check, settle, VIEWPORT, MIN_VIEWPORT }) {
   for (const viewport of [VIEWPORT, MIN_VIEWPORT]) {
     const size = `${viewport.width}x${viewport.height}`;
     const page = await openPage(viewport);
-    for (const mode of ["single", "step"]) {
-      await page.goto(`${baseUrl}?mode=${mode}&dice=7`);
+    // End on STEP for the 32-step pass below.
+    for (const mode of ["single", "build", "step"]) {
+      await page.goto(`${baseUrl}?mode=${mode}&${mode === "build" ? "banks=demo" : "dice=7"}`);
       await page.waitForSelector(`main[data-mode="${mode}"]`);
       await settle(page);
       const plot = await page.locator("[data-spectrogram]").boundingBox();
@@ -72,6 +78,13 @@ export async function controlsChecks({ openPage, baseUrl, check, settle, VIEWPOR
       const params = shown(mode);
       const selectors = params.map((p) => [p.id, `[data-param="${p.id}"]`]);
       if (mode === "step") selectors.push(...GRID_CONTROLS);
+      if (mode === "build") {
+        for (const [id, count] of [["sampler.bank", 2], ["sampler.roll", 10], ["build.length", 4]]) {
+          const elements = page.locator(`[data-param="${id}"]${id === "build.length" ? " button" : ""}`);
+          check(`${size} build: all ${count} buttons for ${id}`, (await elements.count()) === count);
+        }
+        selectors.push(["bars", '[data-param="build.length"] button']);
+      }
       const problems = await page.evaluate(faults, selectors);
       check(`${size} ${mode}: each of its ${params.length} host parameters${mode === "step" ? " and the grid's controls" : ""} is on screen, whole and on top`, problems.length === 0, problems.slice(0, 8).join("; "));
     }

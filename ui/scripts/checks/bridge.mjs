@@ -8,6 +8,7 @@
  * As a module, bridgeChecks runs inside shots.mjs.
  */
 import { DEFAULT_PRESET, PARAMS, SINGLE_FX_KINDS, SINGLE_FX_SPECS, SPECTRUM_BANDS, STEP_FX_KINDS, STEP_FX_SPECS } from "../../../shared/contract.ts";
+import { freshBuild } from "../../src/bridge/mock/banks.ts";
 
 /** A state as a host would send it: STEP FX mode (or `mode`), a host clock at 126 BPM, every kind at its defaults. */
 export function engineState(mode = "step") {
@@ -18,6 +19,8 @@ export function engineState(mode = "step") {
   return {
     version: 1,
     mode,
+    baseMode: mode === "build" ? "single" : mode,
+    build: { ...freshBuild(), on: mode === "build" },
     single,
     step: { steps: 16, rate: "1/16", rows },
     global: { mix: 0.75, output: -3, bypass: false },
@@ -92,6 +95,7 @@ export async function bridgeChecks({ openPage, baseUrl, check, settle }) {
   const sent = (await invokes()).slice(1);
   const mode = PARAMS.find((p) => p.id === "mode");
   check("BYPASS sends param.set bypass 1", sent.some((c) => c.type === "param.set" && c.id === "bypass" && c.value === 1), JSON.stringify(sent));
+  check("selecting SINGLE sends param.set build.on 0", sent.some((c) => c.type === "param.set" && c.id === "build.on" && c.value === 0), JSON.stringify(sent));
   check("the mode switch sends param.set mode 0", mode && sent.some((c) => c.type === "param.set" && c.id === "mode" && c.value === 0), JSON.stringify(sent));
   const mixCommands = sent.filter((c) => c.id === "mix").map((c) => c.type === "param.gesture" ? `gesture ${c.begin}` : `set ${c.value}`);
   check("a MIX key press is one host gesture around its param.set", mixCommands.join(", ") === "gesture true, set 0.76, gesture false", mixCommands.join(", "));

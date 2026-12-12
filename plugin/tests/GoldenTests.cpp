@@ -4,6 +4,7 @@
 // fails until the other side matches. Each file runs here through the engine's own entry points:
 // the bridge's parse for what crosses it, and the domain for the rest.
 
+#include "../src/domain/Build.h"
 #include "Harness.h"
 #include "Test.h"
 
@@ -127,6 +128,12 @@ namespace
 
     /** A StepFx as the engine keeps what it is sent, then as EngineState.step carries it. */
     juce::var sentStepFx (const juce::var& fx) { return bridge::toVar (bridge::stepFxOf (fx)); }
+
+    const bool macro = golden ("build-macro", [] (const juce::var& in) {
+        const auto m = buildMacro ((double) in);
+        return object ({ { "filter", m.filter }, { "noise", m.noise }, { "roll", m.roll },
+                         { "cycles", m.cycles }, { "verb", m.verb }, { "pitch", m.pitch } });
+    });
 
     const bool params = golden ("params", [] (const juce::var&) {
         juce::Array<juce::var> list;

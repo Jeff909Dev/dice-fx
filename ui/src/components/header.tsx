@@ -1,4 +1,4 @@
-import { INTERNAL_BPM, MODE_LABELS, MODES, type EngineState, type Mode } from "@shared/contract";
+import { INTERNAL_BPM, MODE_LABELS, MODES, PARAM_BY_ID, type EngineState } from "@shared/contract";
 import { PRESETS } from "@shared/presets";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { buildLabel, type BuildId } from "../domain/build";
@@ -12,11 +12,14 @@ import { Toggle } from "./controls/toggle";
 import { DiceFxMark } from "./dice-fx-mark";
 import { IconPlay, IconStop } from "./icons";
 
-const MODE_OPTIONS = MODES.map((m) => ({
-  value: m,
-  label: MODE_LABELS[m],
-  title: m === "single" ? "SINGLE: the effects in series, PITCH to VERB" : "STEP FX: the step grid on the incoming audio, in time with the song",
-}));
+const MODE_OPTIONS = [
+  ...MODES.map((m) => ({
+    value: m,
+    label: MODE_LABELS[m],
+    title: m === "single" ? "SINGLE: the effects in series, PITCH to VERB" : "STEP FX: the step grid on the incoming audio, in time with the song",
+  })),
+  { value: "build" as const, label: MODE_LABELS.build, ariaLabel: PARAM_BY_ID.get("build.on")!.name, param: "build.on", title: "Build a transition with the sampler, BUILD and the levers" },
+];
 
 /** The preset menu: each factory preset, the loaded one marked "*" once a knob moved it. */
 function presetOptions(preset: EngineState["preset"]) {
@@ -27,7 +30,7 @@ export function Header({ state, build }: { state: EngineState; build: BuildId })
   const { send } = useEngine();
   return (
     <header
-      className="relative z-10 flex h-11 shrink-0 items-center gap-2 px-3 min-[900px]:gap-4 min-[900px]:px-4"
+      className="relative z-10 flex h-11 shrink-0 items-center gap-2 px-3 min-[1040px]:gap-3 min-[1080px]:gap-4 min-[1080px]:px-4"
       style={{ backgroundImage: "var(--dfx-header-grad)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.06), 0 1px 0 #000" }}
     >
       {/* The build id shows beside the name from 1000 px and is the logo's tooltip at any width. */}
@@ -39,11 +42,14 @@ export function Header({ state, build }: { state: EngineState; build: BuildId })
         </span>
       </div>
 
-      <Segmented<Mode>
-        ariaLabel="Mode"
+      <Segmented<EngineState["mode"]>
+        ariaLabel={PARAM_BY_ID.get("mode")!.name}
         options={MODE_OPTIONS}
         value={state.mode}
-        onChange={(mode) => void send({ type: "param.set", id: "mode", value: MODES.indexOf(mode) })}
+        onChange={(mode) => {
+          void send({ type: "param.set", id: "build.on", value: Number(mode === "build") });
+          if (mode !== "build") void send({ type: "param.set", id: "mode", value: MODES.indexOf(mode) });
+        }}
         segmentWidth="auto"
         param="mode"
       />
@@ -52,7 +58,7 @@ export function Header({ state, build }: { state: EngineState; build: BuildId })
         label="PRESET"
         ariaLabel="Preset"
         title="Load a factory preset: it sets the whole SINGLE chain"
-        className="w-[168px] min-[900px]:w-[188px]"
+        className="w-[176px] min-[1060px]:w-[188px]"
         options={presetOptions(state.preset)}
         value={state.preset.name}
         onChange={(name) => void send({ type: "preset.load", name })}

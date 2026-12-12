@@ -158,6 +158,28 @@ namespace
         }
         for (const auto kind : kSingleKindsAfterStep)
             addSingle (out, kind);
+
+        const auto first = out.size();
+        out.push_back (boolean ("build.on", "BUILD UPS", false));
+        out.push_back (knob ("build.amount", "BUILD", { "", 0, 1, 0, Unit::percent, 0 }));
+        out.push_back (choice ("build.length", "BUILD LENGTH", { "4", "8", "16", "32" }, 1));
+        out.push_back (boolean ("build.drop", "DROP", false));
+        for (const std::string i : { "1", "2", "3" })
+            out.push_back (boolean ("build.lever" + i + ".on", "LEVER " + i, false));
+        for (int i = 1; i <= 3; ++i)
+            out.push_back (choice ("build.lever" + std::to_string (i) + ".type", "LEVER " + std::to_string (i) + " TYPE",
+                                   { "NOISE UP", "FILTER UP", "SPIRAL UP", "REVERB UP", "ROLL UP", "PITCH UP" }, i - 1));
+        auto bank = knob ("sampler.bank", "BANK", { "", 0, 63, 0, Unit::percent, 1 });
+        bank.type = ParamType::integer;
+        out.push_back (bank);
+        for (int i = 0; i < 4; ++i)
+            out.push_back (boolean (std::string ("sampler.pad.") + (char) ('a' + i), std::string ("PAD ") + (char) ('A' + i), false));
+        out.push_back (choice ("sampler.roll", "SAMPLE ROLL", { "OFF", "1/8", "1/4", "1/2", "1", "2", "1/6", "1/3", "2/3", "3/4", "4" }, 0));
+        out.push_back (knob ("sampler.color", "COLOR FX", { "", -1, 1, 0, Unit::bipolar, 0 }));
+        out.push_back (choice ("sampler.colorType", "COLOR FX TYPE", { "FILTER", "PITCH", "DECAY", "SWING", "ECHO", "SPACE" }, 0));
+        out.push_back (knob ("sampler.volume", "SAMPLER VOLUME", { "", -40, 6, 0, Unit::db, 0 }));
+        for (size_t i = first; i < out.size(); ++i)
+            out[i].version = 2;
         return out;
     }
 }
@@ -187,6 +209,7 @@ double paramValue (const ParamSpec& spec, double value)
     {
         case ParamType::boolean:
             return value >= 0.5 ? 1.0 : 0.0;
+        case ParamType::integer:
         case ParamType::choice:
             return std::clamp (std::floor (value + 0.5), 0.0, spec.max);
         case ParamType::real:
@@ -212,6 +235,8 @@ std::variant<double, std::string> keepParam (std::string_view id, double value)
 
 juce::String displayValue (const ParamSpec& spec, double value)
 {
+    if (spec.type == ParamType::integer)
+        return juce::String (juce::roundToInt (value));
     if (spec.type == ParamType::boolean)
         return value >= 0.5 ? "ON" : "OFF";
     if (spec.type == ParamType::choice)
@@ -239,9 +264,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     for (const auto& spec : paramSpecs())
     {
-        const juce::ParameterID id { spec.id, 1 };
+        const juce::ParameterID id { spec.id, spec.version };
         switch (spec.type)
         {
+            case ParamType::integer:
+                layout.add (std::make_unique<juce::AudioParameterInt> (id, spec.name, (int) spec.min, (int) spec.max, (int) spec.def));
+                break;
             case ParamType::boolean:
                 layout.add (std::make_unique<juce::AudioParameterBool> (id, spec.name, spec.def >= 0.5));
                 break;

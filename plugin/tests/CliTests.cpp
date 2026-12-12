@@ -18,7 +18,7 @@ namespace
 {
     struct TempDir
     {
-        juce::File dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("DiceFxTests-cli", "");
+        juce::File dir = juce::File (DICEFX_SOURCE_DIR).getSiblingFile (".tmp").getNonexistentChildFile ("DiceFxTests-cli", "");
         TempDir() { dir.createDirectory(); }
         ~TempDir() { dir.deleteRecursively(); }
         std::string path (const char* name) const { return dir.getChildFile (name).getFullPathName().toStdString(); }
@@ -33,7 +33,9 @@ namespace
                                                                                .withBitsPerSample (32)
                                                                                .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
         const float* channels[] { s.l.data(), s.r.data() };
-        writer->writeFromFloatArrays (channels, 2, (int) s.size());
+        CHECK (writer != nullptr);
+        if (writer != nullptr)
+            writer->writeFromFloatArrays (channels, 2, (int) s.size());
     }
 
     Stereo readWav (const std::string& path, double* rate = nullptr)

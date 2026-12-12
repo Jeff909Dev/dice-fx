@@ -23,7 +23,8 @@ type SelectProps<V extends string> = {
   ariaLabel: string;
   /** What the choice does, its tooltip. */
   title?: string;
-  height?: 24 | 28;
+  height?: 20 | 24 | 28;
+  param?: string;
   className?: string;
   /** Why the choice does not sound now, such as "Lift is Off": the value dims, the tooltip says so and it still opens. */
   inactive?: string;
@@ -31,11 +32,12 @@ type SelectProps<V extends string> = {
   fileNames?: boolean;
 };
 
-export function Select<V extends string>({ options, value, onChange, label, labelClassName = "", ariaLabel, title, height = 28, className = "", inactive, fileNames = false }: SelectProps<V>) {
+export function Select<V extends string>({ options, value, onChange, label, labelClassName = "", ariaLabel, title, height = 28, param, className = "", inactive, fileNames = false }: SelectProps<V>) {
   const [open, setOpen] = useState(false);
   const [hover, setHover] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const selected = options.find((o) => o.value === value);
+  const compact = height === 20;
   const tone = inactive ? "text-[var(--dfx-disabled)]" : "text-[var(--foreground)]";
 
   const onTriggerKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
@@ -52,18 +54,20 @@ export function Select<V extends string>({ options, value, onChange, label, labe
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`${ariaLabel}: ${selected?.label ?? ""}`}
+        data-param={param}
+        aria-label={param ? ariaLabel : `${ariaLabel}: ${selected?.label ?? ""}`}
+        aria-description={param ? selected?.label : undefined}
         title={[title, inactive].filter(Boolean).join(". ") || undefined}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onTriggerKeyDown}
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
         style={{
-          background: "var(--display)",
-          boxShadow: open || hover ? "inset 0 0 0 1px var(--border-accent), var(--stp-relief-down)" : "var(--stp-relief-down)",
+          background: compact ? "var(--stp-btn-grad)" : "var(--display)",
+          boxShadow: compact ? "var(--stp-relief-up)" : open || hover ? "inset 0 0 0 1px var(--border-accent), var(--stp-relief-down)" : "var(--stp-relief-down)",
         }}
-        className={`flex shrink-0 cursor-pointer items-center justify-between gap-2 rounded-[var(--stp-radius-sm)] px-2.5 outline-none transition-shadow duration-150 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
-          height === 24 ? "h-6" : "h-7"
+        className={`flex shrink-0 cursor-pointer items-center justify-between rounded-[var(--stp-radius-sm)] outline-none transition-shadow duration-150 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+          compact ? "h-5 gap-0.5 px-1 hover:brightness-110" : height === 24 ? "h-6 gap-2 px-2.5" : "h-7 gap-2 px-2.5"
         } ${className}`}
       >
         <span className={`flex min-w-0 items-center gap-2 ${fileNames ? "flex-1" : ""}`}>
@@ -71,7 +75,7 @@ export function Select<V extends string>({ options, value, onChange, label, labe
           {fileNames ? (
             <LoopName name={selected?.label ?? "—"} className={`flex-1 text-left text-[12.5px] font-medium ${tone}`} />
           ) : (
-            <span className={`min-w-0 truncate text-[12.5px] font-medium ${tone}`}>{selected?.label ?? "—"}</span>
+            <span className={`min-w-0 truncate ${compact ? "text-[10px] font-semibold" : "text-[12.5px] font-medium"} ${tone}`}>{selected?.label ?? "—"}</span>
           )}
         </span>
         <IconChevronDown size={8} className={`shrink-0 text-[var(--muted)] transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
@@ -79,6 +83,7 @@ export function Select<V extends string>({ options, value, onChange, label, labe
       {open && (
         <SelectList
           anchorRef={triggerRef}
+          compact={compact}
           options={options}
           value={value}
           ariaLabel={ariaLabel}
@@ -96,6 +101,7 @@ export function Select<V extends string>({ options, value, onChange, label, labe
 
 function SelectList<V extends string>({
   anchorRef,
+  compact,
   options,
   value,
   ariaLabel,
@@ -103,12 +109,14 @@ function SelectList<V extends string>({
   onClose,
 }: {
   anchorRef: React.RefObject<HTMLButtonElement | null>;
+  compact: boolean;
   options: readonly SelectOption<V>[];
   value: V;
   ariaLabel: string;
   onPick: (v: V) => void;
   onClose: () => void;
 }) {
+  const selectedStyle = compact ? "bg-[var(--surface-hover)] font-bold text-white" : "text-[var(--accent)]";
   const index = options.findIndex((o) => o.value === value);
   const list = useListbox({ layout: { columns: [options.length] }, labels: options.map((o) => o.label), initialIndex: index });
   return (
@@ -125,7 +133,7 @@ function SelectList<V extends string>({
               title={o.title ?? `${ariaLabel}: ${o.label}`}
               onClick={() => onPick(o.value)}
               className={`flex h-7 w-full cursor-pointer items-center px-3 text-left text-[12.5px] font-medium outline-none hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] ${
-                isSelected ? "text-[var(--accent)]" : "text-[var(--foreground)]"
+                isSelected ? selectedStyle : "text-[var(--foreground)]"
               }`}
             >
               {o.label}

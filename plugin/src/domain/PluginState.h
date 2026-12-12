@@ -5,6 +5,7 @@
 // It saves and restores the plugin's state. The audio thread reads only atomics: the APVTS's raw
 // values (params), the grid (grid) and the transport (transport).
 
+#include "../audio/Banks.h"
 #include "Command.h"
 #include "Presets.h"
 
@@ -47,6 +48,10 @@ struct ParamAtomics
     std::atomic<float>* mix = nullptr;
     std::atomic<float>* output = nullptr;
     std::atomic<float>* bypass = nullptr;
+    std::atomic<float> *buildOn {}, *amount {}, *length {}, *drop {}, *bank {}, *roll {}, *color {}, *colorType {}, *volume {};
+    std::array<std::atomic<float>*, 3> leverOn {}, leverType {};
+    std::array<std::atomic<float>*, 4> pads {};
+    BuildControls build() const;
     /** SINGLE: on, amount, a, b of each kind. */
     std::array<std::array<std::atomic<float>*, 4>, kSingleKinds> single {};
     /** STEP: each row's on, amount and option; nullptr where the row has none. */
@@ -56,7 +61,7 @@ struct ParamAtomics
 class PluginState final : private juce::AudioProcessorValueTreeState::Listener
 {
 public:
-    PluginState (juce::AudioProcessor& processor, bool standalone);
+    PluginState (juce::AudioProcessor& processor, bool standalone, const juce::File& catalog = {});
     ~PluginState() override;
 
     juce::AudioProcessorValueTreeState apvts;
@@ -64,6 +69,15 @@ public:
     SharedGrid grid;
     ParamAtomics params;
     const bool standalone;
+    Banks banks;
+    void setDropped (bool value)
+    {
+        if (dropped.load() != value)
+        {
+            dropped.store (value);
+            ++changes;
+        }
+    }
 
     /** Message thread. The reason it was rejected, or nothing. */
     std::optional<std::string> apply (const Command& command);
@@ -76,7 +90,7 @@ public:
 
     /** Rises with every change the UI should see: a parameter from any thread (the host's
         automation and bypass included), the grid, the preset or the internal clock. */
-    std::uint64_t serial() const { return changes.load (std::memory_order_relaxed); }
+    std::uint64_t serial() const { return changes.load (std::memory_order_relaxed) + banks.changes.load(); }
 
     /** Any thread: the APVTS state with the grid, the preset and the internal tempo. */
     juce::MemoryBlock save();
@@ -89,6 +103,7 @@ private:
     /** True when the step count, rate or painted cells changed. */
     bool setGrid (const StepFx& fx);
 
+    std::atomic<bool> dropped { false };
     mutable std::mutex lock;   // gridState, presetName: the message thread and a host's save
     StepFx gridState;
     std::string presetName = kDefaultPreset;

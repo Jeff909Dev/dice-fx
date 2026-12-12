@@ -79,6 +79,10 @@ describe("JUCE engine", () => {
 
     const state = freshState();
     fake.emit("dfx_state", state);
+    fake.emit("dfx_state", { ...state, mode: "build", build: { ...state.build, on: true } });
+    fake.emit("dfx_state", { ...state, build: { ...state.build, banks: [{ pads: [] }] } });
+    fake.emit("dfx_state", { ...state, build: { ...state.build, dropped: 0 } });
+    fake.emit("dfx_state", { ...state, build: { ...state.build, levers: [null, null, null] } });
     fake.emit("dfx_state", { ...state, version: 2 });
     fake.emit("dfx_state", { ...state, mode: "chain" });
     fake.emit("dfx_state", { ...state, single: { ...state.single, verb: undefined } });
@@ -95,7 +99,7 @@ describe("JUCE engine", () => {
     fake.emit("dfx_spectrum", { input: side, output: { ...side, side: [0, 1] } });
     fake.emit("dfx_spectrum", { input: side, output: { ...side, side: side.bands.map(() => "loud") } });
 
-    expect(got).toEqual(["state single", "transport 1.5", "spectrum 0.2", "spectrum 0.2 at 7.25", "spectrum 0.2 at 8"]);
+    expect(got).toEqual(["state single", "state build", "transport 1.5", "spectrum 0.2", "spectrum 0.2 at 7.25", "spectrum 0.2 at 8"]);
     engine.dispose();
     expect(fake.listenerCount("dfx_state")).toBe(0);
     expect(fake.listenerCount("__juce__complete")).toBe(0);

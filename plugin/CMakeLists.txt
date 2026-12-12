@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DiceFx VERSION 1.1.1 LANGUAGES C CXX OBJC OBJCXX)
+project(DiceFx VERSION 1.2.0 LANGUAGES C CXX OBJC OBJCXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -52,6 +52,9 @@ set(DICEFX_CORE_SOURCES
     src/audio/Analyser.cpp
     src/audio/SingleChain.cpp
     src/audio/StepEngine.cpp
+    src/audio/Banks.cpp
+    src/audio/Sampler.cpp
+    src/audio/BuildChain.cpp
     src/audio/Engine.cpp
     src/audio/Demo.cpp
 )
@@ -152,6 +155,8 @@ target_sources(DiceFxTests PRIVATE
     tests/HoverRelayTests.cpp
     tests/Audio.cpp
     tests/SingleTests.cpp
+    tests/BuildTests.cpp
+    tests/BankTests.cpp
     tests/StepEngineTests.cpp
     tests/Allocations.cpp
     tests/RealtimeTests.cpp

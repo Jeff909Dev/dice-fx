@@ -63,7 +63,8 @@ struct PlayHead final : juce::AudioPlayHead
 /** A fresh processor, parameters set before prepareToPlay so its smoothers start on them. */
 struct Plugin
 {
-    std::unique_ptr<DiceFxProcessor> processor = std::make_unique<DiceFxProcessor>();
+    explicit Plugin (const juce::File& catalog = {}) : processor (std::make_unique<DiceFxProcessor> (catalog)) {}
+    std::unique_ptr<DiceFxProcessor> processor;
     std::unique_ptr<PlayHead> head = std::make_unique<PlayHead>();
 
     DiceFxProcessor& operator*() { return *processor; }

@@ -210,3 +210,57 @@ TEST_CASE ("realtime: a 512-sample block at 48 kHz costs (mean and worst, 5 inte
     const auto median = [&] (const char* name) { auto m = means[name]; std::sort (m.begin(), m.end()); return m[2]; };
     CHECK (median ("INIT at rest") < 0.5 * median ("SINGLE, every kind on"));
 }
+
+TEST_CASE ("realtime: BUILD UPS with pads, roll, levers, DROP, bank and mode changes allocates nothing and agrees down to one sample")
+{
+    constexpr int n = 4096 * 34;
+    const auto in = plus (noise (n, 0.1, 23), sine (n, 432, 0.4));
+    for (double rate : { 44100.0, 48000.0 })
+    {
+        auto timeline = Timeline::at (120, rate);
+        timeline.tempo (4096 * 12, 125).jump (4096 * 17, 15.92).stop (4096 * 31);
+        auto play = [&] (int block) {
+            Plugin p;
+            p.set ("build.on", 1).set ("build.amount", 0.41).set ("build.length", 0)
+                .set ("sampler.roll", 2).set ("sampler.colorType", 4).set ("sampler.color", 0.75).prepare (rate, 512);
+            p->setPlayHead (p.head.get());
+            p.head->timeline = &timeline;
+            Stereo out (n);
+            juce::AudioBuffer<float> buffer (2, block);
+            juce::MidiBuffer midi;
+            long allocations = 0;
+            for (int at = 0; at < n; at += block)
+            {
+                if (at == 4096) p.set ("sampler.pad.a", 1).set ("build.lever3.on", 1);
+                if (at == 4096 * 2) p.set ("build.amount", 0.94);
+                if (at == 4096 * 4) p.set ("build.lever2.on", 1).set ("sampler.pad.b", 1);
+                if (at == 4096 * 6) p.set ("sampler.bank", 1).set ("sampler.pad.c", 1);
+                if (at == 4096 * 8) p.set ("build.lever1.type", 5).set ("build.lever1.on", 1);
+                if (at == 4096 * 11) p.set ("sampler.pad.d", 1).set ("sampler.colorType", 5);
+                if (at == 4096 * 14) p.set ("build.drop", 1);
+                if (at == 4096 * 18) p.set ("sampler.bank", 0).set ("sampler.pad.a", 0);
+                if (at == 4096 * 20) p.set ("build.amount", 0.01).set ("sampler.pad.a", 1);
+                if (at == 4096 * 22) p.set ("build.on", 0);
+                if (at == 4096 * 23) p.set ("build.on", 1).set ("build.amount", 1);
+                if (at == 4096 * 25) p.set ("bypass", 1);
+                if (at == 4096 * 26) p.set ("bypass", 0);
+                p.head->sample = at;
+                std::copy_n (in.l.data() + at, block, buffer.getWritePointer (0));
+                std::copy_n (in.r.data() + at, block, buffer.getWritePointer (1));
+                {
+                    CountAllocations scope;
+                    p->processBlock (buffer, midi);
+                    allocations += scope.count();
+                }
+                std::copy_n (buffer.getReadPointer (0), block, out.l.data() + at);
+                std::copy_n (buffer.getReadPointer (1), block, out.r.data() + at);
+            }
+            CHECK_EQ (allocations, 0L);
+            return out;
+        };
+        const auto small = play (1), big = play (4096);
+        const double difference = maxDiffDb (small, big, 0, 0, n);
+        std::printf ("    BUILD UPS at %.0f Hz, blocks 1 vs 4096: %.2f dBFS\n", rate, difference);
+        CHECK (difference < -144);
+    }
+}

@@ -232,6 +232,14 @@ TEST_CASE ("state: host automation of every parameter reaches the page: the seri
         if (s == "mix" || s == "output" || s == "bypass")
             return v["global"][juce::Identifier (s)];
         const auto parts = juce::StringArray::fromTokens (s, ".", "");
+        if (parts[0] == "build" || parts[0] == "sampler")
+        {
+            if (parts[1].startsWith ("lever"))
+                return v["build"]["levers"][parts[1].getTrailingIntValue() - 1][juce::Identifier (parts[2])];
+            if (parts[1] == "pad")
+                return v["build"]["pads"][parts[2][0] - 'a'];
+            return v["build"][juce::Identifier (parts[1])];
+        }
         if (parts[0] == "step")
             return v["step"]["rows"][juce::Identifier (parts[1])][juce::Identifier (parts[2])];
         return v["single"][juce::Identifier (parts[0])][juce::Identifier (parts[1])];
@@ -256,7 +264,7 @@ TEST_CASE ("state: host automation of every parameter reaches the page: the seri
             dfxtest::fail (__FILE__, __LINE__, spec.id + " shows " + std::to_string (value) + " after automation to " + std::to_string (want));
         ++moved;
     }
-    CHECK_EQ (moved, 53);
+    CHECK_EQ (moved, 72);
 }
 
 TEST_CASE ("state: transport.setPlaying and setBpm drive the internal clock, the tempo clamped to 40..240")
@@ -271,4 +279,33 @@ TEST_CASE ("state: transport.setPlaying and setBpm drive the internal clock, the
     CHECK_EQ (host.state.view().internalBpm, 40.0);
     CHECK_EQ (run (host.state, json (R"({"type":"transport.setBpm"})")), std::string ("transport.setBpm needs a bpm"));
     CHECK_EQ (run (host.state, json (R"({"type":"warp.drive"})")), std::string ("Unknown command warp.drive"));
+}
+
+TEST_CASE ("state: a 53-parameter STEP save clears all 19 new controls and keeps STEP automation at 1")
+{
+    dfxtest::Host host;
+    run (host.state, json (R"({"type":"param.set","id":"mode","value":1})"));
+    const auto saved = host.state.save();
+    auto xml = juce::AudioProcessor::getXmlFromBinary (saved.getData(), (int) saved.getSize());
+    CHECK (xml != nullptr);
+    if (! xml) return;
+    std::vector<juce::XmlElement*> additions;
+    for (auto* child : xml->getChildIterator())
+    {
+        const auto id = child->getStringAttribute ("id");
+        if (id.startsWith ("build.") || id.startsWith ("sampler.")) additions.push_back (child);
+    }
+    CHECK_EQ (additions.size(), (size_t) 19);
+    for (auto* child : additions)
+    {
+        auto* p = host.state.apvts.getParameter (child->getStringAttribute ("id"));
+        p->setValueNotifyingHost (p->getDefaultValue() > 0.5f ? 0.0f : 1.0f);
+        xml->removeChildElement (child, true);
+    }
+    juce::MemoryBlock older;
+    juce::AudioProcessor::copyXmlToBinary (*xml, older);
+    CHECK (host.state.restore (older.getData(), (int) older.getSize()));
+    CHECK_EQ (host.state.apvts.getParameter ("mode")->getValue(), 1.0f);
+    CHECK (host.state.view().build == BuildControls {});
+    CHECK (bridge::toVar (host.state.view())["mode"] == "step");
 }

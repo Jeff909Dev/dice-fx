@@ -1,5 +1,5 @@
 {
- "about": "Every host parameter in host order (contract.ts § Host parameters, PARAMS; paramSpecs in plugin/src/domain/Params.cpp, whose APVTS layout adds them in this order): its stable id, the name a host shows, its type, and a float's range, default, step and unit, a choice's choices and default index, a bool's default. Never reorder or rename: only append.",
+ "about": "Every host parameter in host order (contract.ts § Host parameters, PARAMS; paramSpecs in plugin/src/domain/Params.cpp, whose APVTS layout adds them in this order): its stable id, the name a host shows, its type, and a float's range, default, step and unit, a choice's choices and default index, a bool's default. Never reorder or rename: only append. The first 53 keep AU version 1. BUILD UPS uses version 2.",
  "cases": [
   {
    "name": "the whole table",
@@ -13,7 +13,8 @@
       "SINGLE",
       "STEP FX"
      ],
-     "default": 0
+     "default": 0,
+     "version": 1
     },
     {
      "id": "mix",
@@ -23,7 +24,8 @@
      "max": 1,
      "default": 1,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "output",
@@ -33,19 +35,22 @@
      "max": 12,
      "default": 0,
      "step": 0,
-     "unit": "dB"
+     "unit": "dB",
+     "version": 1
     },
     {
      "id": "bypass",
      "name": "BYPASS",
      "type": "bool",
-     "default": 0
+     "default": 0,
+     "version": 1
     },
     {
      "id": "pitch.on",
      "name": "PITCH ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "pitch.amount",
@@ -55,7 +60,8 @@
      "max": 12,
      "default": 0,
      "step": 1,
-     "unit": "st"
+     "unit": "st",
+     "version": 1
     },
     {
      "id": "pitch.a",
@@ -65,7 +71,8 @@
      "max": 50,
      "default": 0,
      "step": 0,
-     "unit": "ct"
+     "unit": "ct",
+     "version": 1
     },
     {
      "id": "pitch.b",
@@ -75,13 +82,15 @@
      "max": 1,
      "default": 1,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "drive.on",
      "name": "DRIVE ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "drive.amount",
@@ -91,7 +100,8 @@
      "max": 1,
      "default": 0,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "drive.a",
@@ -101,7 +111,8 @@
      "max": 1,
      "default": 0,
      "step": 0,
-     "unit": "bipolar"
+     "unit": "bipolar",
+     "version": 1
     },
     {
      "id": "drive.b",
@@ -111,13 +122,15 @@
      "max": 1,
      "default": 1,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "crush.on",
      "name": "CRUSH ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "crush.amount",
@@ -127,7 +140,8 @@
      "max": 1,
      "default": 0,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "crush.a",
@@ -137,7 +151,8 @@
      "max": 1,
      "default": 0.5,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "crush.b",
@@ -147,13 +162,15 @@
      "max": 1,
      "default": 1,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "filter.on",
      "name": "FILTER ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "filter.amount",
@@ -163,7 +180,8 @@
      "max": 1,
      "default": 0,
      "step": 0,
-     "unit": "bipolar"
+     "unit": "bipolar",
+     "version": 1
     },
     {
      "id": "filter.a",
@@ -173,7 +191,8 @@
      "max": 1,
      "default": 0,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "filter.b",
@@ -183,13 +202,15 @@
      "max": 1,
      "default": 0,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "punch.on",
      "name": "PUNCH ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "punch.amount",
@@ -199,7 +220,8 @@
      "max": 1,
      "default": 0,
      "step": 0,
-     "unit": "bipolar"
+     "unit": "bipolar",
+     "version": 1
     },
     {
      "id": "punch.a",
@@ -209,7 +231,8 @@
      "max": 1,
      "default": 0.5,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "punch.b",
@@ -219,13 +242,15 @@
      "max": 1,
      "default": 0,
      "step": 0,
-     "unit": "bipolar"
+     "unit": "bipolar",
+     "version": 1
     },
     {
      "id": "pan.on",
      "name": "PAN ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "pan.amount",
@@ -235,7 +260,8 @@
      "max": 1,
      "default": 0,
      "step": 0,
-     "unit": "bipolar"
+     "unit": "bipolar",
+     "version": 1
     },
     {
      "id": "pan.a",
@@ -245,7 +271,8 @@
      "max": 2,
      "default": 1,
      "step": 0,
-     "unit": "x"
+     "unit": "x",
+     "version": 1
     },
     {
      "id": "pan.b",
@@ -255,13 +282,15 @@
      "max": 1,
      "default": 0,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "verb.on",
      "name": "VERB ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "verb.amount",
@@ -271,7 +300,8 @@
      "max": 1,
      "default": 0,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "verb.a",
@@ -281,7 +311,8 @@
      "max": 1,
      "default": 0.72,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "verb.b",
@@ -291,13 +322,15 @@
      "max": 1,
      "default": 0.45,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "step.repeat.on",
      "name": "STEP REPEAT ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "step.repeat.option",
@@ -308,19 +341,22 @@
       "1/32",
       "1/64"
      ],
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "step.reverse.on",
      "name": "STEP REVERSE ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "step.tape.on",
      "name": "STEP TAPE ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "step.tape.option",
@@ -330,13 +366,15 @@
       "STOP",
       "START"
      ],
-     "default": 0
+     "default": 0,
+     "version": 1
     },
     {
      "id": "step.gate.on",
      "name": "STEP GATE ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "step.gate.amount",
@@ -346,13 +384,15 @@
      "max": 1,
      "default": 1,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "step.filter.on",
      "name": "STEP FILTER ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "step.filter.amount",
@@ -362,7 +402,8 @@
      "max": 1,
      "default": 0.6,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "step.filter.option",
@@ -372,13 +413,15 @@
       "LP",
       "HP"
      ],
-     "default": 0
+     "default": 0,
+     "version": 1
     },
     {
      "id": "step.crush.on",
      "name": "STEP CRUSH ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "step.crush.amount",
@@ -388,13 +431,15 @@
      "max": 1,
      "default": 0.6,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "step.echo.on",
      "name": "STEP ECHO ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "step.echo.amount",
@@ -404,7 +449,8 @@
      "max": 1,
      "default": 0.45,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "step.echo.option",
@@ -415,13 +461,15 @@
       "1/8",
       "3/16"
      ],
-     "default": 2
+     "default": 2,
+     "version": 1
     },
     {
      "id": "step.verb.on",
      "name": "STEP VERB ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "step.verb.amount",
@@ -431,13 +479,15 @@
      "max": 1,
      "default": 0.4,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "delay.on",
      "name": "DELAY ON",
      "type": "bool",
-     "default": 1
+     "default": 1,
+     "version": 1
     },
     {
      "id": "delay.amount",
@@ -447,7 +497,8 @@
      "max": 1,
      "default": 0,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
     },
     {
      "id": "delay.a",
@@ -457,7 +508,8 @@
      "max": 6,
      "default": 3,
      "step": 1,
-     "unit": "note"
+     "unit": "note",
+     "version": 1
     },
     {
      "id": "delay.b",
@@ -467,7 +519,207 @@
      "max": 1,
      "default": 0.4,
      "step": 0,
-     "unit": "%"
+     "unit": "%",
+     "version": 1
+    },
+    {
+     "id": "build.on",
+     "name": "BUILD UPS",
+     "type": "bool",
+     "default": 0,
+     "version": 2
+    },
+    {
+     "id": "build.amount",
+     "name": "BUILD",
+     "type": "float",
+     "default": 0,
+     "min": 0,
+     "max": 1,
+     "step": 0,
+     "unit": "%",
+     "version": 2
+    },
+    {
+     "id": "build.length",
+     "name": "BUILD LENGTH",
+     "type": "choice",
+     "default": 1,
+     "choices": [
+      "4",
+      "8",
+      "16",
+      "32"
+     ],
+     "version": 2
+    },
+    {
+     "id": "build.drop",
+     "name": "DROP",
+     "type": "bool",
+     "default": 0,
+     "version": 2
+    },
+    {
+     "id": "build.lever1.on",
+     "name": "LEVER 1",
+     "type": "bool",
+     "default": 0,
+     "version": 2
+    },
+    {
+     "id": "build.lever2.on",
+     "name": "LEVER 2",
+     "type": "bool",
+     "default": 0,
+     "version": 2
+    },
+    {
+     "id": "build.lever3.on",
+     "name": "LEVER 3",
+     "type": "bool",
+     "default": 0,
+     "version": 2
+    },
+    {
+     "id": "build.lever1.type",
+     "name": "LEVER 1 TYPE",
+     "type": "choice",
+     "default": 0,
+     "choices": [
+      "NOISE UP",
+      "FILTER UP",
+      "SPIRAL UP",
+      "REVERB UP",
+      "ROLL UP",
+      "PITCH UP"
+     ],
+     "version": 2
+    },
+    {
+     "id": "build.lever2.type",
+     "name": "LEVER 2 TYPE",
+     "type": "choice",
+     "default": 1,
+     "choices": [
+      "NOISE UP",
+      "FILTER UP",
+      "SPIRAL UP",
+      "REVERB UP",
+      "ROLL UP",
+      "PITCH UP"
+     ],
+     "version": 2
+    },
+    {
+     "id": "build.lever3.type",
+     "name": "LEVER 3 TYPE",
+     "type": "choice",
+     "default": 2,
+     "choices": [
+      "NOISE UP",
+      "FILTER UP",
+      "SPIRAL UP",
+      "REVERB UP",
+      "ROLL UP",
+      "PITCH UP"
+     ],
+     "version": 2
+    },
+    {
+     "id": "sampler.bank",
+     "name": "BANK",
+     "type": "int",
+     "default": 0,
+     "min": 0,
+     "max": 63,
+     "step": 1,
+     "version": 2
+    },
+    {
+     "id": "sampler.pad.a",
+     "name": "PAD A",
+     "type": "bool",
+     "default": 0,
+     "version": 2
+    },
+    {
+     "id": "sampler.pad.b",
+     "name": "PAD B",
+     "type": "bool",
+     "default": 0,
+     "version": 2
+    },
+    {
+     "id": "sampler.pad.c",
+     "name": "PAD C",
+     "type": "bool",
+     "default": 0,
+     "version": 2
+    },
+    {
+     "id": "sampler.pad.d",
+     "name": "PAD D",
+     "type": "bool",
+     "default": 0,
+     "version": 2
+    },
+    {
+     "id": "sampler.roll",
+     "name": "SAMPLE ROLL",
+     "type": "choice",
+     "default": 0,
+     "choices": [
+      "OFF",
+      "1/8",
+      "1/4",
+      "1/2",
+      "1",
+      "2",
+      "1/6",
+      "1/3",
+      "2/3",
+      "3/4",
+      "4"
+     ],
+     "version": 2
+    },
+    {
+     "id": "sampler.color",
+     "name": "COLOR FX",
+     "type": "float",
+     "default": 0,
+     "min": -1,
+     "max": 1,
+     "step": 0,
+     "unit": "bipolar",
+     "version": 2
+    },
+    {
+     "id": "sampler.colorType",
+     "name": "COLOR FX TYPE",
+     "type": "choice",
+     "default": 0,
+     "choices": [
+      "FILTER",
+      "PITCH",
+      "DECAY",
+      "SWING",
+      "ECHO",
+      "SPACE"
+     ],
+     "version": 2
+    },
+    {
+     "id": "sampler.volume",
+     "name": "SAMPLER VOLUME",
+     "type": "float",
+     "default": 0,
+     "min": -40,
+     "max": 6,
+     "step": 0,
+     "unit": "dB",
+     "version": 2
     }
    ]
   }

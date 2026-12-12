@@ -1,6 +1,6 @@
 # Effectista
 
-Turn a drum loop, bass line or synth part into a rhythmic variation. Effectista combines an eight-effect chain with an eight-lane step sequencer that runs in time with your DAW.
+Turn a drum loop, bass line or synth part into a rhythmic variation, then build it up to the drop. Effectista combines an eight-effect chain, an eight-lane step sequencer that runs in time with your DAW, and BUILD UPS: one fader for the whole build, three lever FX, a DROP and a sampler of four-pad banks.
 
 [Download Effectista for macOS](https://github.com/Jeff909Dev/effectista/releases/latest) · VST3, Audio Unit and Standalone · Apple silicon and Intel · macOS 11 or later
 
@@ -11,11 +11,28 @@ Turn a drum loop, bass line or synth part into a rhythmic variation. Effectista 
 1. Insert **Effectista** on an audio track and start playback. In the Standalone app, press **Play** to hear the built-in drum and bass loop.
 2. Select **STEP FX**, choose a track type under **PATTERN FOR**, and click **New pattern** (the crossing arrows beside **DENSITY**). **DENSITY** controls how many steps are painted, and **CLEAR** empties the grid. Click or drag along a row to edit where Repeat, Reverse, Tape, Gate, Filter, Crush, Echo or Verb plays.
 3. Switch to **SINGLE** for Pitch, Drive, Crush, Filter, Punch, Pan, Delay and Verb in series. Delay's **TIME** follows the song's tempo, from a 16th to a half note. Choose **WARM GLUE** or **DUB ECHO** for a starting point or double-click a knob to restore its default. Use **MIX** for parallel processing and **BYPASS** to compare.
-4. Watch the spectrum while adjusting the effect. Grey-blue shows frequencies removed from the input. Lime marks stereo width. In STEP FX the spectrum sweeps across the same columns as the grid.
+4. Switch to **BUILD UPS** for the build to the drop. Push the **BUILD** fader, or automate it across the build: a high-pass rises from 20 Hz to 2 kHz, a noise riser comes in from 25 %, a tempo-synced roll from 50 % speeds up from 1/4 to 1/32 notes, the reverb grows, and from 75 % everything pitches up by as much as an octave. Each lever pins one effect at full while it is up. **DROP** waits for the first beat of the next phrase (**LENGTH**: 4, 8, 16 or 32 bars), cuts the build and fires pad D. Pull **BUILD** under 5 % to re-arm it.
+5. Watch the spectrum while adjusting the effect. Grey-blue shows frequencies removed from the input. Lime marks stereo width. In STEP FX the spectrum sweeps across the same columns as the grid.
 
 <img src="docs/images/single.png" width="800" alt="SINGLE mode with eight effect modules, the six-second spectrum and input and output meters">
 
-The editor opens at 976 × 448 and can shrink to 912 × 424. The 53 host parameters support automation. Painted steps, pattern length and step rate are saved with the session. Effectista reports 120 ms of latency to the host for pitch processing, including when bypassed. Enable delay compensation for aligned playback.
+<img src="docs/images/build-ups.png" width="800" alt="BUILD UPS at 64 %: the sampler with a 909 bank, the BUILD fader with its five meters, three levers and the DROP button">
+
+The editor opens at 976 × 448 and can shrink to 912 × 424. The 72 host parameters support automation. Painted steps, pattern length and step rate are saved with the session. Effectista reports 120 ms of latency to the host for pitch processing, including when bypassed. Enable delay compensation for aligned playback.
+
+## Your own sample banks
+
+BUILD UPS ships with two banks synthesized in the plug-in: 909 FACTORY (CLAP, SNARE, OPEN HAT and CRASH) and BUILD FACTORY (NOISE RISER, SWEEP DOWN, SUB BOOM and REVERSE CRASH). To play your own samples, list them in `~/Library/Application Support/Effectista/banks.json`. Your banks come before the factory ones. The plug-in reads the WAV or AIFF files from your disk, only for the bank you select, and never copies them.
+
+```json
+{"version":1,"banks":[{"name":"909 DRUMS","kind":"classic","pads":[
+  {"name":"909 CLAP","path":"/path/to/clap.wav","bpm":null},
+  {"name":"909 OPEN HAT","path":"/path/to/hat.wav","bpm":null},
+  {"name":"909 RIDE","path":"/path/to/ride.wav","bpm":null},
+  {"name":"SNARE ROLL","path":"/path/to/roll.wav","bpm":128}]}]}
+```
+
+`kind` is `classic`, `basic` or `complex`, and shows as the bank's tag. A pad with a `bpm` follows the song's tempo by playing faster or slower, like Re-Pitch in Live. Each pad plays up to 120 seconds.
 
 ## Install on macOS
 

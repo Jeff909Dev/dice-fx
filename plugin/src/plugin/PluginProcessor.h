@@ -13,6 +13,8 @@ class DiceFxProcessor final : public juce::AudioProcessor
 {
 public:
     DiceFxProcessor();
+    /** A test host supplies its own temporary catalog. */
+    explicit DiceFxProcessor (const juce::File& catalog);
     ~DiceFxProcessor() override = default;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
@@ -55,7 +57,7 @@ private:
 
     std::unique_ptr<juce::FileLogger> logger;
     dfx::PluginState pluginState;
-    dfx::Engine engine { pluginState.params, pluginState.grid };
+    dfx::Engine engine { pluginState.params, pluginState.grid, pluginState.banks };
     dfx::Demo demo;   // the input when there is none: the Standalone's
     dfx::Analyser input, output;
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);

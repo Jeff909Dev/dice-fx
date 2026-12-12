@@ -3,6 +3,7 @@
 // itself), and what a host shows for each value.
 
 #include "Harness.h"
+#include "../tools/host-check/Spec.h"
 #include "Test.h"
 
 using namespace dfx;
@@ -21,24 +22,28 @@ TEST_CASE ("params: the APVTS has every parameter of the table, in host order, a
             continue;
         CHECK_EQ (p->getParameterID().toStdString(), spec.id);
         CHECK_EQ (p->getName (64).toStdString(), spec.name);
-        CHECK_EQ (p->getVersionHint(), 1);
+        CHECK (i < 53 ? p->getVersionHint() == 1 : p->getVersionHint() > 1);
+        if (spec.id == "sampler.bank")
+            CHECK (dynamic_cast<juce::AudioParameterInt*> (p) != nullptr);
         CHECK_NEAR (p->getNormalisableRange().start, spec.min, 1e-6);
         CHECK_NEAR (p->getNormalisableRange().end, spec.max, 1e-6);
-        CHECK_NEAR (p->convertFrom0to1 (p->getValue()), spec.def, 1e-6);
-        CHECK_NEAR (host.state.apvts.getRawParameterValue (spec.id)->load(), spec.def, 1e-6);
+        // The 46 dB range round-trips 0 dB through a normalized float as -0.00000131.
+        const double tolerance = spec.id == "sampler.volume" ? 2e-6 : 1e-6;
+        CHECK_NEAR (p->convertFrom0to1 (p->getValue()), spec.def, tolerance);
+        CHECK_NEAR (host.state.apvts.getRawParameterValue (spec.id)->load(), spec.def, tolerance);
     }
 }
 
-TEST_CASE ("params: 53 parameters, 4 global, 32 SINGLE and 17 STEP; every id is unique")
+TEST_CASE ("params: 72 parameters, 4 global, 32 SINGLE, 17 STEP and 19 BUILD UPS; every id is unique")
 {
     const auto& specs = paramSpecs();
-    CHECK_EQ (specs.size(), (size_t) 53);
+    CHECK_EQ (specs.size(), (size_t) 72);
     std::set<std::string> ids;
     int single = 0, step = 0;
     for (const auto& s : specs)
     {
         ids.insert (s.id);
-        single += findParam (s.id) != nullptr && s.id.find ('.') != std::string::npos && s.id.rfind ("step.", 0) != 0;
+        single += ! s.id.starts_with ("build.") && ! s.id.starts_with ("sampler.") && findParam (s.id) != nullptr && s.id.find ('.') != std::string::npos && s.id.rfind ("step.", 0) != 0;
         step += s.id.rfind ("step.", 0) == 0;
     }
     CHECK_EQ (ids.size(), specs.size());
@@ -50,7 +55,7 @@ TEST_CASE ("params: DELAY, added after the first release, comes after STEP, so e
 {
     // 1.0's host order: the globals, the SINGLE kinds PITCH to VERB, then the STEP rows.
     const auto& specs = paramSpecs();
-    CHECK_EQ (specs.size(), (size_t) 53);
+    CHECK (specs.size() >= 53);
     if (specs.size() < 53)
         return;
     CHECK_EQ (specs[3].id, std::string ("bypass"));
@@ -94,4 +99,20 @@ TEST_CASE ("params: DELAY's TIME reads as its note in the host, 1/16 to 1/2, the
     CHECK (notes == std::vector<std::string> ({ "1/16", "1/8T", "1/8", "3/16", "1/4", "3/8", "1/2" }));
     CHECK_EQ (displayValue (*time, time->def).toStdString(), std::string ("3/16"));
     CHECK_EQ (time->step, 1.0);
+}
+
+TEST_CASE ("params: each move from the host fixture survives a normalized round trip including integer BANK")
+{
+    dfxtest::Host host;
+    const auto golden = juce::File (DICEFX_SOURCE_DIR).getSiblingFile ("shared").getChildFile ("golden/params.json");
+    const auto specs = dfxhost::readGolden (golden);
+    CHECK_EQ (specs.size(), paramSpecs().size());
+    for (const auto& spec : specs)
+    {
+        auto* p = host.state.apvts.getParameter (spec.id);
+        CHECK (p != nullptr);
+        if (! p) continue;
+        const double move = spec.otherThanDefault();
+        CHECK_NEAR (p->convertTo0to1 (p->convertFrom0to1 ((float) move)), move, 1e-6);
+    }
 }

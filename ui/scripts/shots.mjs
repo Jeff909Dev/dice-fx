@@ -152,7 +152,7 @@ await shoot(page, "09-tooltip-bypass", { atRest: false });
 
 await page.close();
 
-// 10 to 32: the modes and the spectrogram. The picture holds 6 s, so a shot that turns something
+// 10 to 36: the modes and the spectrogram. The picture holds 6 s, so a shot that turns something
 // does it 3 s in, and the picture shows before and after side by side. Each shot has its own page
 // and they run together; the mock's clock is each page's own.
 
@@ -186,6 +186,7 @@ const paintRun = (kind, from, to) => async (p) => {
 };
 const TURN = { before: 3000, after: 3000 };
 
+const buildDemo = "?mode=build&banks=demo";
 const scenes = {
   // SINGLE at its default: the chain at rest, the loop passing as it is.
   "10-single-playing": { query: "?play=1", after: 6200 },
@@ -221,16 +222,24 @@ const scenes = {
   "24-step-32-steps": { query: "?mode=step&dice=3&play=1", act: async (p) => p.getByRole("radio", { name: "32 steps" }).click(), after: 4500 },
   // BYPASS 3 s into LO-FI: the ghost stops where the effect does.
   "26-bypass": { query: "?play=1&preset=LO-FI", ...TURN, act: async (p) => p.getByRole("button", { name: /^Bypass/ }).click() },
-  // The minimum size in both modes.
+  // The minimum size in SINGLE and STEP FX.
   "27-min-size-single": { query: "?play=1&preset=WARM GLUE", viewport: MIN_VIEWPORT, after: 6200 },
   "28-min-size-step": { query: "?mode=step&dice=11&play=1", viewport: MIN_VIEWPORT, after: 4500 },
   "29-min-size-step-32-steps": { query: "?mode=step&dice=5&play=1", viewport: MIN_VIEWPORT, act: async (p) => p.getByRole("radio", { name: "32 steps" }).click(), after: 4500 },
+  "33-build-ups": { query: buildDemo, expectAmber: 2 },
+  "34-build-ups-playing": {
+    query: `${buildDemo}&play=1&set=build.amount:0.64,build.lever1.on:1,sampler.bank:0,sampler.colorType:0,sampler.color:-0.3`,
+    after: 6200,
+    expectAmber: 3,
+  },
+  "35-min-size-build-ups": { query: buildDemo, viewport: MIN_VIEWPORT, expectAmber: 2 },
+  "36-build-ups-dropped": { query: `${buildDemo}&set=build.amount:0.64,build.drop:1,build.drop:0`, expectAmber: 2 },
 };
 // Each scene is shot the moment it ends, so its 6 s of picture are the ones it set up.
 await Promise.all(
   Object.entries(scenes).map(async ([name, s]) => {
     const p = await scene(s);
-    await shoot(p, name, { expectAmber: name.startsWith("20-") || name.startsWith("21-") ? 1 : undefined });
+    await shoot(p, name, { expectAmber: name.startsWith("20-") || name.startsWith("21-") ? 1 : s.expectAmber });
     await p.close();
   }),
 );

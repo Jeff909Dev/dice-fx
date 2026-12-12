@@ -1,6 +1,7 @@
 import { MODE_LABELS, type EngineState } from "@shared/contract";
 import { useEffect } from "react";
 import type { HostWindow } from "./bridge/connect";
+import { BuildBar, BuildUpsPanel } from "./components/build-ups/build-ups-panel";
 import { Footer } from "./components/footer";
 import { Header } from "./components/header";
 import { TooltipLayer } from "./components/overlay/tooltip-layer";
@@ -45,12 +46,11 @@ function Shell() {
 
 /** STEP's columns: the rows' names (the axis above them), the steps under the picture, each row's settings. */
 const STEP_COLUMNS = "84px minmax(0,1fr) 240px";
-/** SINGLE's: the axis, the picture; the chain spans both under them. */
+/** SINGLE and BUILD UPS share the full-width scrolling picture. */
 const SINGLE_COLUMNS = "28px minmax(0,1fr)";
 
 /**
- * The mode's area: the spectrogram on top in both modes, and under it the SINGLE chain or the STEP
- * FX grid. The axis and the picture keep their place in the tree across modes, so a switch keeps
+ * The spectrogram above the active panel. The axis and the picture keep their place in the tree across modes, so a switch keeps
  * the picture and only stretches it to its new width.
  */
 function Main({ state }: { state: EngineState }) {
@@ -65,7 +65,10 @@ function Main({ state }: { state: EngineState }) {
     >
       <SpectrumAxis className="col-start-1 row-start-1" />
       <SpectrumView className="col-start-2 row-start-1" pattern={step ? state.step : null} standalone={state.standalone} />
-      {step ? <StepFxPanel fx={state.step} settings={patternSettings} /> : <SingleChain single={state.single} className="col-span-full row-start-2" />}
+      {state.mode === "build" && <BuildBar length={state.build.length} />}
+      {state.mode === "build" && <BuildUpsPanel build={state.build} />}
+      {step && <StepFxPanel fx={state.step} settings={patternSettings} />}
+      {state.mode === "single" && <SingleChain single={state.single} className="col-span-full row-start-2" />}
     </main>
   );
 }

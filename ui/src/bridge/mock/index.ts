@@ -3,6 +3,7 @@
 // on it outside the plugin, in `npm run dev` and in `npm run shots`.
 
 import {
+  BUILD_LENGTHS,
   DEFAULT_PRESET,
   GROUP_IDS,
   INTERNAL_BPM,
@@ -22,10 +23,12 @@ import { resolvePreset, sameChain } from "@shared/presets";
 import { defaultStepFx, diceStepFx, withGrid } from "@shared/step-fx";
 import { paramOf, placeOf, withParam } from "../../domain/params";
 import type { Engine, EngineEventMap, EngineEventName, Unsubscribe } from "../types";
+import { demoBanks, freshBuild } from "./banks";
 import { createMockAnalyser } from "./spectrum";
 
 export type MockOptions = {
-  mode: Mode;
+  mode: Mode | "build";
+  demoBanks: boolean;
   preset: string;
   /** The internal clock plays from the start. */
   play: boolean;
@@ -39,7 +42,7 @@ export type MockOptions = {
   ticks: boolean;
 };
 
-export const DEFAULT_MOCK: MockOptions = { mode: "single", preset: DEFAULT_PRESET, play: false, bpm: INTERNAL_BPM.default, bypass: false, dice: null, set: [], ticks: true };
+export const DEFAULT_MOCK: MockOptions = { mode: "single", demoBanks: false, preset: DEFAULT_PRESET, play: false, bpm: INTERNAL_BPM.default, bypass: false, dice: null, set: [], ticks: true };
 
 /** "drive.amount:0.8,drive.a:-0.5": each pair a param.set; what does not parse is left out. */
 function parseSet(text: string | null): MockOptions["set"] {
@@ -59,7 +62,8 @@ export function mockOptionsFromSearch(search: string): MockOptions {
   const dice = q.get("dice");
   return {
     ...DEFAULT_MOCK,
-    mode: (MODES as readonly string[]).includes(mode ?? "") ? (mode as Mode) : "single",
+    demoBanks: q.get("banks") === "demo",
+    mode: mode === "build" ? mode : (MODES as readonly string[]).includes(mode ?? "") ? (mode as Mode) : "single",
     preset: q.get("preset") ?? DEFAULT_PRESET,
     play: q.get("play") === "1",
     bpm: Number.isFinite(bpm) && bpm >= INTERNAL_BPM.min && bpm <= INTERNAL_BPM.max ? bpm : INTERNAL_BPM.default,
@@ -74,6 +78,8 @@ export function freshState(): EngineState {
   let state: EngineState = {
     version: 1,
     mode: "single",
+    baseMode: "single",
+    build: freshBuild(),
     single: resolvePreset(DEFAULT_PRESET) as SingleFx,
     step: defaultStepFx(),
     global: { mix: 1, output: 0, bypass: false },
@@ -99,7 +105,10 @@ export function applyCommand(state: EngineState, cmd: Command): { state: EngineS
     case "param.set": {
       const kept = keepParam(cmd.id, cmd.value);
       if (!kept.ok) return { error: kept.error };
-      return { state: withPresetState(withParam(state, kept.id, kept.value)) };
+      const next = withPresetState(withParam(state, kept.id, kept.value));
+      if (!next.build.on || (kept.id === "build.amount" && state.build.amount >= 0.05 && kept.value < 0.05)) next.build = { ...next.build, dropped: false };
+      if (next.build.on && next.build.drop && !state.build.drop && !state.transport.playing) next.build.dropped = true;
+      return { state: next };
     }
     case "param.gesture":
       if (!placeOf(cmd.id)) return { error: `Unknown parameter ${cmd.id}` };
@@ -136,28 +145,43 @@ export function createMockEngine(options: MockOptions = DEFAULT_MOCK): Engine {
   const emit = <E extends EngineEventName>(event: E, payload: EngineEventMap[E]) => listeners[event].forEach((fn) => fn(payload));
 
   let state = freshState();
+  if (options.demoBanks) state.build.banks = demoBanks(options.bpm);
   const boot = (cmd: Command) => {
     const r = applyCommand(state, cmd);
     if ("state" in r) state = r.state;
   };
   boot({ type: "preset.load", name: options.preset });
-  boot({ type: "param.set", id: "mode", value: MODES.indexOf(options.mode) });
+  if (options.mode === "build") boot({ type: "param.set", id: "build.on", value: 1 });
+  else boot({ type: "param.set", id: "mode", value: MODES.indexOf(options.mode) });
   boot({ type: "param.set", id: "bypass", value: Number(options.bypass) });
   boot({ type: "transport.setBpm", bpm: options.bpm });
+  boot({ type: "transport.setPlaying", playing: options.play });
   for (const { id, value } of options.set) boot({ type: "param.set", id: id as ParamId, value });
   if (options.dice !== null) boot({ type: "step.dice", seed: options.dice, density: 0.5, group: "drums" });
-  boot({ type: "transport.setPlaying", playing: options.play });
 
   // The internal clock: stopped, it sits at ppq 0 (contract.ts § Transport).
   let ppq = 0;
   let last = performance.now();
   const analyser = createMockAnalyser();
+  const nextPhrase = () => {
+    const phrase = Number(BUILD_LENGTHS[state.build.length]) * 4;
+    return (Math.floor(ppq / phrase) + 1) * phrase;
+  };
+  let landing = state.build.on && state.build.drop && state.transport.playing ? nextPhrase() : null;
+  const land = () => {
+    landing = null;
+    state = { ...state, build: { ...state.build, dropped: true } };
+  };
   const tick = () => {
     const now = performance.now();
     const { bpm, playing } = state.transport;
     const dt = (now - last) / 1000;
     ppq = playing ? ppq + (dt / 60) * bpm : 0;
     last = now;
+    if (landing !== null && ppq >= landing) {
+      land();
+      emit("state", state);
+    }
     emit("transport", { ppq, bpm, playing, source: "internal" });
     emit("spectrum", analyser.frame(state, ppq, playing, dt));
   };
@@ -167,8 +191,15 @@ export function createMockEngine(options: MockOptions = DEFAULT_MOCK): Engine {
     const r = applyCommand(state, cmd);
     if ("error" in r) return { ok: false, error: r.error };
     const changed = r.state !== state || cmd.type === "ui.ready";
+    const arm = r.state.build.on && r.state.build.drop && !state.build.drop && !state.build.dropped;
     state = r.state;
-    if (changed) emit("state", state);
+    if (!state.build.on) landing = null;
+    if (arm) landing = nextPhrase();
+    if (!state.transport.playing && landing !== null) land();
+    if (changed) {
+      analyser.observe(state);
+      emit("state", state);
+    }
     return { ok: true };
   }
 

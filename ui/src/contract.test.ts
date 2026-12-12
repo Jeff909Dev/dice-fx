@@ -31,8 +31,17 @@ describe("contract", () => {
   it("keeps every parameter of the first release at its index, and appends the kinds added since after STEP", () => {
     const ids = PARAMS.map((p) => p.id);
     expect(ids.slice(0, FIRST_RELEASE_ORDER.length)).toEqual(FIRST_RELEASE_ORDER);
-    expect(ids.slice(FIRST_RELEASE_ORDER.length)).toEqual(SINGLE_KINDS_AFTER_STEP.flatMap((k) => SINGLE_SLOTS.map((slot) => `${k}.${slot}`)));
+    expect(ids.slice(FIRST_RELEASE_ORDER.length, 53)).toEqual(SINGLE_KINDS_AFTER_STEP.flatMap((k) => SINGLE_SLOTS.map((slot) => `${k}.${slot}`)));
     expect(SINGLE_KINDS_AFTER_STEP).toEqual(["delay"]);
+  });
+
+  it("keeps the first 53 AU hints at 1 and gives every appended parameter a newer hint", () => {
+    expect(PARAMS).toHaveLength(72);
+    PARAMS.forEach((p, i) => {
+      const version = p.version;
+      if (i < 53) expect(version).toBe(1);
+      else expect(version).toBeGreaterThan(1);
+    });
   });
 
   it("lists exactly the STEP rows with an amount and with an option", () => {

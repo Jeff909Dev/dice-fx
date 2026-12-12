@@ -1,5 +1,6 @@
 import {
   DELAY_TIMES,
+  LEVER_TYPES,
   PARAMS,
   SINGLE_FX_KINDS,
   SPECTRUM_BANDS,
@@ -15,7 +16,7 @@ import {
 import { spectrumEdges } from "@shared/spectrum";
 import { diceStepFx, paintStep } from "@shared/step-fx";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyCommand, createMockEngine, DEFAULT_MOCK, freshState, mockOptionsFromSearch } from "./index";
+import { applyCommand, createMockEngine, DEFAULT_MOCK, freshState, paramsOf, mockOptionsFromSearch } from "./index";
 import { createMockAnalyser } from "./spectrum";
 
 const ok = (state: EngineState, cmd: Parameters<typeof applyCommand>[1]) => {
@@ -243,4 +244,109 @@ describe("mock engine: the spectrogram", () => {
     // Step 2 of a 16th grid is beat 0.5 to 0.75 of each bar: frames 7 to 10 of this one.
     for (const f of frames.slice(8, 10)) expect(Math.max(...f.output.bands)).toBe(SPECTRUM_DB.floor);
   });
+});
+
+describe("BUILD UPS", () => {
+  it.each(LEVER_TYPES)("moves the picture with %s but mutes it after DROP", (type) => {
+    const base = set(freshState(), { "build.on": 1 });
+    const on = set(base, { "build.lever1.type": LEVER_TYPES.indexOf(type), "build.lever1.on": 1 });
+    expect(distance(bar(base), bar(on))).toBeGreaterThan(200);
+    expect(distance(bar(base), bar({ ...on, build: { ...on.build, dropped: true } }))).toBe(0);
+  });
+
+  it("draws a short pad hit between ticks even when the transport is stopped", async () => {
+    vi.useFakeTimers();
+    const engine = createMockEngine({ ...DEFAULT_MOCK, mode: "build" });
+    try {
+      const frames: SpectrumFrame[] = [];
+      engine.on("spectrum", (f) => frames.push(f));
+      for (const value of [1, 0]) await engine.send({ type: "param.set", id: "sampler.pad.a", value });
+      vi.advanceTimersByTime(800);
+      expect(Math.max(...frames[0]!.output.bands)).toBeGreaterThan(-50);
+      expect(frames.at(-1)!.output.bands).toEqual(frames.at(-1)!.input.bands);
+    } finally {
+      engine.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it("answers all 19 controls, keeps the underlying mode and clamps only the playing bank", () => {
+    let s = freshState();
+    for (const spec of PARAMS.slice(53)) {
+      const value = spec.type === "bool" ? 1 : spec.type === "choice" ? spec.choices.length - 1 : spec.max;
+      for (const begin of [true, false]) ok(s, { type: "param.gesture", id: spec.id, begin });
+      s = ok(s, { type: "param.set", id: spec.id, value });
+      expect(paramsOf(s)[spec.id]).toBe(value);
+    }
+    expect(s.build.banks.map((b) => b.name)).toEqual(["909 FACTORY", "BUILD FACTORY"]);
+    expect(s.build.banks[1]?.pads[2]).toEqual({ name: "SUB BOOM", seconds: 1.5, bpm: null, loaded: true });
+    expect(s.build).toMatchObject({ bank: 63, bankIndex: 1, pads: [true, true, true, true] });
+    s = ok(s, { type: "param.set", id: "mode", value: 1 });
+    expect(s.mode).toBe("build");
+    expect(ok(s, { type: "param.set", id: "build.on", value: 0 }).mode).toBe("step");
+  });
+
+  it("shows the 11 design banks by name, without audio", async () => {
+    const engine = createMockEngine({ ...mockOptionsFromSearch("?banks=demo&set=sampler.bank:63"), ticks: false });
+    let state = freshState();
+    engine.on("state", (s) => { state = s; });
+    await engine.send({ type: "ui.ready" });
+    engine.dispose();
+    expect(state.build.bankIndex).toBe(10);
+    expect(state.build.banks).toHaveLength(11);
+    expect(state.build.banks.every((b) => b.source === "user" && b.pads.length === 4)).toBe(true);
+    expect(state.build.banks[10]?.pads.map((p) => p.name)).toEqual(["GRAVITY RISER", "PHASE RISER", "48-BAR UPLIFT", "RISER LOOP"]);
+  });
+
+  it("lands DROP immediately when stopped, or at the next phrase, and resets below .05", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const play of [false, true]) {
+        const engine = createMockEngine({ ...DEFAULT_MOCK, play, bpm: 120 });
+        let s = freshState();
+        engine.on("state", (state) => { s = state; });
+        const change = (id: ParamId, value: number) => engine.send({ type: "param.set", id, value });
+        await change("build.on", 1);
+        await change("build.amount", 0.6);
+        await change("build.drop", 1);
+        await change("build.drop", 0);
+        vi.advanceTimersByTime(15900);
+        expect(s.build.dropped).toBe(!play);
+        vi.advanceTimersByTime(200);
+        expect(s.build.dropped).toBe(true);
+        await change("build.amount", 0.05);
+        expect(s.build.dropped).toBe(true);
+        await change("build.amount", 0.04);
+        expect(s.build.dropped).toBe(false);
+        engine.dispose();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+it("arms a URL DROP on the playing clock and lands it when playback stops", async () => {
+  const options = mockOptionsFromSearch("?mode=build&play=1&set=build.amount:0.7,build.drop:1");
+  const engine = createMockEngine({ ...options, ticks: false });
+  let state = freshState();
+  engine.on("state", (next) => { state = next; });
+  await engine.send({ type: "ui.ready" });
+  expect(state.mode).toBe("build");
+  expect(state.build.dropped).toBe(false);
+  await engine.send({ type: "transport.setPlaying", playing: false });
+  expect(state.build.dropped).toBe(true);
+  engine.dispose();
+});
+
+it("re-arms DROP only on crossing below the threshold", () => {
+  let s = freshState();
+  const change = (id: ParamId, value: number) => { s = ok(s, { type: "param.set", id, value }); };
+  change("build.on", 1);
+  change("build.drop", 1);
+  change("build.amount", 0.01);
+  expect(s.build.dropped).toBe(true);
+  change("build.amount", 0.05);
+  change("build.amount", 0);
+  expect(s.build.dropped).toBe(false);
 });
