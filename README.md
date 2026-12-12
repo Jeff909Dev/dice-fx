@@ -33,10 +33,10 @@ To verify a download, put the package and `SHA256SUMS.txt` from the same release
 
 ```sh
 shasum -a 256 -c SHA256SUMS.txt
-spctl --assess --type install -v Effectista-*-macOS.pkg
+pkgutil --check-signature Effectista-*-macOS.pkg
 ```
 
-The second command prints `source=Notarized Developer ID` for a signed release.
+For a signed release, the second command prints `signed by a developer certificate issued by Apple for distribution` and `Notarization: trusted by the Apple notary service`. A package changed after signing reads `package is invalid`.
 
 Releases up to 1.1.0 are unsigned and carry a GitHub build attestation instead. Verify them with `gh attestation verify Effectista-*-macOS.pkg -R Jeff909Dev/effectista`. Releases up to 1.0.1 were built before the repository took its current name, so they need `-R Jeff909Dev/dice-fx`.
 
