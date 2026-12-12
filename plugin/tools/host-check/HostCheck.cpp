@@ -459,7 +459,8 @@ void checkBypass (const juce::File& bundle, const Config& c)
         else if (level (out, i) < 0.2f)
             ++missing;
 
-    // Settled away from the 10 ms crossfades: bypassed at 1.0, active at OUTPUT's -12 dB.
+    // Measure at a + latency, but judge the gain and the 10 ms fades at input sample a.
+    // An impulse already in flight at a toggle keeps the setting it arrived with.
     const int settle = (int) (0.02 * c.rate);
     const float active = juce::Decibels::decibelsToGain (-12.0f);
     int nActive = 0, nBypassed = 0, inFlight = 0, wrong = 0;
@@ -468,18 +469,18 @@ void checkBypass (const juce::File& bundle, const Config& c)
         const int t = a + latency;
         const float g = level (out, t);
         inFlight += (a < on && t >= on) || (a < off && t >= off);
-        if (t < on || t >= off + settle)
+        if (a < on || a >= off + settle)
         {
             ++nActive;
             wrong += std::abs (g - active) > 1.0e-3f;
         }
-        else if (t >= on + settle && t < off)
+        else if (a >= on + settle && a < off)
         {
             ++nBypassed;
             wrong += std::abs (g - 1.0f) > 1.0e-4f;
         }
     }
-    report ("bypass: lands on the same sample", c.name(), missing + wrong == 0 && nActive > 0 && nBypassed > 0,
+    report ("bypass: gain follows the input", c.name(), missing + wrong == 0 && nActive > 0 && nBypassed > 0 && inFlight > 0,
             juce::String (at.size()) + " impulses at " + juce::String (latency) + ": " + juce::String (nBypassed) + " bypassed at 1.0, "
                 + juce::String (nActive) + " active at -12 dB" + (missing + wrong > 0 ? ", " + juce::String (missing + wrong) + " wrong" : juce::String()));
     report ("bypass: toggled mid-stream, nothing moves", c.name(), missing == 0 && elsewhere < kSilent,

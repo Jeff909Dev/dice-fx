@@ -4,9 +4,9 @@
 // crossfade, MIX, OUTPUT and BYPASS, at PITCH's constant latency.
 //
 // Two timelines. The live one is what arrives: it goes into the capture (the input's last 20 s)
-// and into PITCH's shifter, and each sample's transport goes into the timeline ring. Everything
-// else runs `latency()` samples later, on the delayed timeline: its input is the capture read
-// that far back, its ppq the ring's. The shifter's output lands on that timeline by itself, so
+// and into PITCH's shifter. Rings keep transport and controls by input sample. The shifter reads
+// transposition at its analysis centre. Everything else reads audio, transport and controls
+// `latency()` samples later. The shifter's output lands on that delayed timeline by itself, so
 // every path (each dry, a kind that is off, STEP, BYPASS) is the input delayed by the same amount
 // and the host's delay compensation lines it all up.
 //
@@ -75,10 +75,21 @@ private:
         SingleControls single {};
         float shift = 0;   // PITCH's semitones and cents
         StepControls steps;
+        friend bool operator== (const Controls&, const Controls&) = default;
     };
     Controls read() const;
 
-    void chunk (float* left, float* right, int n, const Transport& transport, Analyser* inputTap, Analyser* outputTap);
+    struct Snapshot
+    {
+        Controls controls;
+        std::int64_t until = INT64_MAX;   // first input sample of the next snapshot
+    };
+    void recordControls (std::int64_t first);
+    /** Advance one reader and shorten n if a change falls inside the chunk. */
+    const Controls& controlsAt (std::int64_t first, size_t& reader, int& n) const;
+
+    void chunk (float* left, float* right, int n, const Transport& transport, const Controls& c, Analyser* inputTap, Analyser* outputTap);
+    void shift (std::int64_t first, float* left, float* right, float* outL, float* outR, int n);
     /** The shifter, back from a rest: it plays the capture's last `catchUp` samples before `first`. */
     void catchUpShifter (std::int64_t first);
     const Moment& momentAt (std::int64_t i) const;
@@ -93,6 +104,8 @@ private:
     std::int64_t timelineMask = 0;
     Moment before;   // the delayed timeline before the plugin started
     Transport heardAtBlock;
+    std::vector<Snapshot> automation;
+    size_t latest = 0, delayedReader = 0, pitchReader = 0;
 
     signalsmith::stretch::SignalsmithStretch<float> stretch { 0x1d1ce };
     float stretchShift = 0;

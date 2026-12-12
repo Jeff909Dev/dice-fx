@@ -244,7 +244,9 @@ export type SingleSlot = (typeof SINGLE_SLOTS)[number];
 // - crush: the crush at AMOUNT;
 // - gate: the signal at 1 - DEPTH;
 // - echo: what plays on the run, before the gate, goes into a delay of TIME (a 16th, an 8th or a
-//   dotted 8th) with feedback 0.75 * FEEDBACK, damped above 4 kHz; the echoes ring on after it;
+//   dotted 8th) with feedback 0.75 * FEEDBACK, damped above 4 kHz. The echoes ring on after it.
+//   As in SINGLE DELAY, a TIME or tempo change crossfades the tap linearly over DELAY_XFADE_MS.
+//   The most recent change during a fade takes effect when the fade ends.
 // - verb: what plays on the run, before the gate, sends SEND into a reverb with the shared
 //   reverb settings (roomSize 0.72, damping 0.45, 100 % wet), whose return is added; its tail
 //   rings on after it.

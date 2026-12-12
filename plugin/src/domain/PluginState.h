@@ -86,7 +86,8 @@ public:
 private:
     void parameterChanged (const juce::String&, float) override;
     void setParam (const std::string& id, double value);
-    void setGrid (const StepFx& fx);
+    /** True when the step count, rate or painted cells changed. */
+    bool setGrid (const StepFx& fx);
 
     mutable std::mutex lock;   // gridState, presetName: the message thread and a host's save
     StepFx gridState;

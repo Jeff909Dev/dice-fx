@@ -12,7 +12,9 @@
 
 ## JUCE and hosts
 
-- **Live as an AU never says it plays.** A ppq that advances by exactly one block counts as playing (`PluginProcessor::processBlock`).
+- **Grid edits and the dirty flag.** JUCE's VST3 wrapper maps `nonParameterStateChanged` to `setDirty(true)`. Its AU wrapper ignores that flag and only announces `ClassInfo` alongside a latency, parameter metadata or program change. The processor has no public JUCE call to announce it alone. A grid edit changes none of those, and resending a parameter could write automation on an armed track.
+- **Automation arrives on the input's timeline.** The engine keeps each value with the audio it arrived with through the reported latency.
+- **Live as an AU never says it plays.** Infer play from a block's advance in ppq, including negative positions. A loop can jump for one block after a regular advance. The next block must advance again, and a stationary ppq releases STEP (`PluginProcessor::processBlock`).
 - **Hosts save from any thread.** `getStateInformation` must be safe from any thread, and `setStateInformation` applies the state on the message thread.
 - **A state without a parameter keeps the old value.** `AudioProcessorValueTreeState::replaceState` leaves a parameter the new tree has no child for at the value it had. A state saved before DELAY existed has no `delay.*`, so `PluginState::restore` adds each missing parameter at its default first.
 - **The AU registrar caches.** After installing an AU, quit `AudioComponentRegistrar` so hosts see the new one. The installer's postinstall does it.

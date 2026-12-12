@@ -45,20 +45,25 @@ const pct = (v: number) => String(Math.round(v * 100));
 /** Grid placement in Main's three columns: the names, the time, the settings. */
 const at = (column: number, row: number): CSSProperties => ({ gridColumn: column, gridRow: row });
 
+/** Main keeps these choices for the next New pattern while SINGLE replaces the panel. */
+export function usePatternSettings() {
+  const [group, setGroup] = useState<GroupId>("drums");
+  const [density, setDensity] = useState(0.5);
+  return { group, setGroup, density, setDensity };
+}
+
 /**
  * STEP FX panel on the incoming audio. It fills Main's grid around the spectrogram:
  * the pattern's controls right of the picture; under it each row's on and name, the steps on the
  * picture's columns, and the row's amount and option. Every row's settings show at once: each is a
  * host parameter. Only the playing step is amber.
  */
-export function StepFxPanel({ fx: engineFx }: { fx: StepFx }) {
+export function StepFxPanel({ fx: engineFx, settings }: { fx: StepFx; settings: ReturnType<typeof usePatternSettings> }) {
   const { send } = useEngine();
   const draft = useStepFxDraft(engineFx);
   const { fx } = draft;
   const [cursor, setCursor] = useState<Cursor>({ row: 0, step: 0 });
-  // A new pattern's group and density belong to the action, not to the plugin's state: they stay as the user left them.
-  const [group, setGroup] = useState<GroupId>("drums");
-  const [density, setDensity] = useState(0.5);
+  const { group, setGroup, density, setDensity } = settings;
   const painted = paintedSteps(fx);
   const bars = patternBeats(fx) / 4;
 

@@ -84,7 +84,7 @@ void SingleChain::prepare (double rate, const SingleControls& controls)
     for (auto& side : line)
         side.assign ((size_t) length, 0.0f);
     lineEmpty = true;
-    fadeLength = std::max (1, (int) std::lround (kDelayXfadeMs * 0.001 * rate));
+    delayTap.prepare (rate, kDelayXfadeMs);
     delayDamp = (float) (1.0 - std::exp (-2.0 * dsp::kPi * kDelayDampHz / rate));
     wanted = tapFor (t[kDelay][kA], kInternalBpmDefault / (60.0 * rate), length);
     reset();
@@ -109,8 +109,7 @@ void SingleChain::reset()
     clearLine();
     delayLow[0] = delayLow[1] = 0;
     write = 0;
-    delay = fadeFrom = wanted;
-    fadeAt = fadeLength;
+    delayTap.reset();
     kind (SingleKind::delay).on.value = 0.0f;
 }
 
@@ -130,25 +129,7 @@ void SingleChain::delayStep (float& l, float& r, float on, float send, float fee
     const float in = on * send;
     if (lineEmpty && in == 0.0f)
         return;
-    // A new time: the tap fades to it from the old one, unless a fade is still on its way. An empty
-    // line has nothing to fade.
-    if (wanted != delay && fadeAt >= fadeLength)
-    {
-        fadeFrom = delay;
-        delay = wanted;
-        fadeAt = lineEmpty ? fadeLength : 0;
-    }
-    const auto back = [this] (int samples) { const int p = write - samples; return (size_t) (p < 0 ? p + length : p); };
-    const size_t at = back (delay);
-    float yl = line[0][at], yr = line[1][at];
-    if (fadeAt < fadeLength)
-    {
-        const size_t from = back (fadeFrom);
-        const float w = (float) (fadeAt + 1) / (float) (fadeLength + 1);
-        yl = line[0][from] + w * (yl - line[0][from]);
-        yr = line[1][from] + w * (yr - line[1][from]);
-        ++fadeAt;
-    }
+    const auto [yl, yr] = delayTap.read (line, write, wanted, lineEmpty);
     // The tap goes back in through the one-pole, so the first echo is undamped and each repeat darker.
     delayLow[0] += delayDamp * (yl - delayLow[0]);
     delayLow[1] += delayDamp * (yr - delayLow[1]);

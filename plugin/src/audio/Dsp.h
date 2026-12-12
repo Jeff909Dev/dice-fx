@@ -6,7 +6,9 @@
 // bits weighed apart, a TPT one-pole and a linear ramp. No allocation anywhere.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <vector>
 
 namespace dfx::dsp
 {
@@ -46,6 +48,53 @@ struct Ramp
         value = value < target ? std::min (target, value + step) : std::max (target, value - step);
         return value;
     }
+};
+
+/** A stereo delay tap. A change during a fade waits for it to finish, then the latest
+    requested delay wins. An empty line or the first tempo needs no fade. */
+class DelayTap
+{
+public:
+    void prepare (double rate, double milliseconds)
+    {
+        fadeLength = std::max (1, (int) std::lround (milliseconds * 0.001 * rate));
+    }
+
+    void reset()
+    {
+        delay = 0;
+        fadeAt = fadeLength;
+    }
+
+    std::array<float, 2> read (const std::array<std::vector<float>, 2>& line, int write, int wanted, bool empty = false)
+    {
+        if (wanted == 0)   // no tempo yet
+            return {};
+        if (wanted != delay && fadeAt >= fadeLength)
+        {
+            fadeFrom = delay;
+            delay = wanted;
+            fadeAt = empty || fadeFrom == 0 ? fadeLength : 0;
+        }
+        const auto back = [&] (int samples) {
+            const int p = write - samples;
+            return (size_t) (p < 0 ? p + (int) line[0].size() : p);
+        };
+        const size_t at = back (delay);
+        float yl = line[0][at], yr = line[1][at];
+        if (fadeAt < fadeLength)
+        {
+            const size_t from = back (fadeFrom);
+            const float w = (float) (fadeAt + 1) / (float) (fadeLength + 1);
+            yl = line[0][from] + w * (yl - line[0][from]);
+            yr = line[1][from] + w * (yr - line[1][from]);
+            ++fadeAt;
+        }
+        return { yl, yr };
+    }
+
+private:
+    int delay = 0, fadeFrom = 0, fadeAt = 1, fadeLength = 1;
 };
 
 /** Zavalishin TPT state-variable filter, one channel. */

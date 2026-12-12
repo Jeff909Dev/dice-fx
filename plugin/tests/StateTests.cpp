@@ -3,6 +3,7 @@
 
 #include "Harness.h"
 #include "Test.h"
+#include "../src/plugin/PluginProcessor.h"
 
 using namespace dfx;
 using dfxtest::json;
@@ -15,12 +16,47 @@ namespace
     /** Counts the host's gestures and value changes, as a DAW recording automation sees them. */
     struct Recorder final : juce::AudioProcessorListener
     {
-        int begins = 0, ends = 0, values = 0;
+        int begins = 0, ends = 0, values = 0, gridChanges = 0;
         void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override { ++values; }
-        void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
+        void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& details) override
+        {
+            if (details.nonParameterStateChanged)
+            {
+                CHECK (juce::MessageManager::existsAndIsCurrentThread());
+                ++gridChanges;
+            }
+        }
         void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int) override { ++begins; }
         void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override { ++ends; }
     };
+}
+
+TEST_CASE ("state: painting, CLEAR and dice notify the host once per grid edit, restoring never does")
+{
+    DiceFxProcessor processor;
+    Recorder rec;
+    processor.addListener (&rec);
+    auto& state = processor.state();
+    const auto paint = json (R"({"type":"step.setGrid","grid":{"steps":16,"rate":"1/16","rows":{"gate":[3]}}})");
+    const auto clear = json (R"({"type":"step.setGrid","grid":{"steps":16,"rate":"1/16","rows":{}}})");
+    CHECK_EQ (run (state, paint), std::string());
+    CHECK_EQ (rec.gridChanges, 1);
+    juce::MemoryBlock saved;
+    processor.getStateInformation (saved);
+    rec.gridChanges = 0;
+    CHECK_EQ (run (state, clear), std::string());
+    CHECK_EQ (rec.gridChanges, 1);
+    CHECK_EQ (rec.values + rec.begins + rec.ends, 0);
+    rec.gridChanges = 0;
+    CHECK_EQ (run (state, clear), std::string());
+    CHECK_EQ (rec.gridChanges, 0);
+    CHECK_EQ (run (state, json (R"({"type":"step.dice","seed":42,"density":0.8,"group":"bass"})")), std::string());
+    CHECK_EQ (rec.gridChanges, 1);
+    rec.gridChanges = 0;
+    processor.setStateInformation (saved.getData(), (int) saved.getSize());
+    CHECK (state.stepFx().row (StepKind::gate).steps == (1u << 3));
+    CHECK_EQ (rec.gridChanges, 0);
+    processor.removeListener (&rec);
 }
 
 TEST_CASE ("state: a fresh instance is INIT in SINGLE, the grid empty at 16 sixteenths, unmodified")

@@ -63,8 +63,8 @@ private:
     // Audio thread only.
     double rate = 44100;
     double internalPpq = 0;
-    double lastHostPpq = -1, lastBlockBeats = 0;
-    bool hostSaysPlaying = false;
+    double lastHostPpq = 0, lastBlockBeats = 0;
+    bool hostSaysPlaying = false, advancedLastBlock = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DiceFxProcessor)
 };

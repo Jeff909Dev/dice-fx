@@ -78,11 +78,10 @@ private:
     dsp::TransientShaper shaper;
     float shaperSpeed = 0.5f;
 
-    // DELAY: the line, DELAY_MAX_SECONDS and a sample, written at `write`; the tap `delay` samples
-    // back, and while `fadeAt < fadeLength` the one it fades from; `wanted` is TIME at the tempo.
+    // DELAY holds DELAY_MAX_SECONDS and a sample. `wanted` is TIME at the tempo.
     std::array<std::vector<float>, 2> line;
-    int length = 2, write = 0;
-    int delay = 1, fadeFrom = 1, fadeAt = 0, fadeLength = 1, wanted = 1;
+    dsp::DelayTap delayTap;
+    int length = 2, write = 0, wanted = 1;
     float delayLow[2] {}, delayDamp = 1;
     bool lineEmpty = true;
 

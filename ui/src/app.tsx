@@ -6,7 +6,7 @@ import { Header } from "./components/header";
 import { TooltipLayer } from "./components/overlay/tooltip-layer";
 import { SingleChain } from "./components/single/single-chain";
 import { SpectrumAxis, SpectrumView } from "./components/spectrogram/spectrogram";
-import { StepFxPanel } from "./components/step-fx/step-fx-panel";
+import { StepFxPanel, usePatternSettings } from "./components/step-fx/step-fx-panel";
 import { buildFrom, type BuildId } from "./domain/build";
 import { EngineContext, useEngine, useEngineConnection } from "./state/use-engine";
 
@@ -55,6 +55,7 @@ const SINGLE_COLUMNS = "28px minmax(0,1fr)";
  */
 function Main({ state }: { state: EngineState }) {
   const step = state.mode === "step";
+  const patternSettings = usePatternSettings();
   return (
     <main
       data-mode={state.mode}
@@ -64,7 +65,7 @@ function Main({ state }: { state: EngineState }) {
     >
       <SpectrumAxis className="col-start-1 row-start-1" />
       <SpectrumView className="col-start-2 row-start-1" pattern={step ? state.step : null} standalone={state.standalone} />
-      {step ? <StepFxPanel fx={state.step} /> : <SingleChain single={state.single} className="col-span-full row-start-2" />}
+      {step ? <StepFxPanel fx={state.step} settings={patternSettings} /> : <SingleChain single={state.single} className="col-span-full row-start-2" />}
     </main>
   );
 }

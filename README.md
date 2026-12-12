@@ -21,22 +21,24 @@ The editor opens at 976 × 448 and can shrink to 912 × 424. The 53 host paramet
 
 Download the `.pkg` from [Releases](https://github.com/Jeff909Dev/effectista/releases/latest).
 
-1. Open the Effectista installer (`.pkg`). It isn't signed, so macOS blocks it the first time: right-click the file, choose Open, then Open again. If it still won't open, go to **System Settings → Privacy & Security** and click **Open Anyway**. [Apple's instructions](https://support.apple.com/en-us/102445)
+1. Open the Effectista installer (`.pkg`) with a double-click. It is signed with an Apple Developer ID and notarized by Apple, so macOS opens it without a warning.
 2. Choose what to install (everything by default): the VST3, the AU and the Standalone app. It asks for your password.
 3. If Live doesn't show it, rescan in **Settings → Plug-ins**. Effectista is listed under Plug-ins → Stepista. Logic Pro uses the Audio Unit.
 
 The Standalone app works without a DAW: press Play and it runs its own drum and bass loop through the effects.
 
-The bundles are ad-hoc signed and the package is unsigned and unnotarized. Installing over 1.0.0, which shipped under this plug-in's earlier name, removes its bundles and keeps the Standalone's settings. Saved sessions keep loading, because the plug-in's identifiers did not change.
+From 1.1.1 on, the package and every bundle in it are signed with a Developer ID and notarized by Apple. Installing over 1.0.0, which shipped under this plug-in's earlier name, removes its bundles and keeps the Standalone's settings. Saved sessions keep loading, because the plug-in's identifiers did not change.
 
 To verify a download, put the package and `SHA256SUMS.txt` from the same release in one directory and run:
 
 ```sh
 shasum -a 256 -c SHA256SUMS.txt
-gh attestation verify Effectista-*-macOS.pkg -R Jeff909Dev/effectista
+spctl --assess --type install -v Effectista-*-macOS.pkg
 ```
 
-Releases up to 1.0.1 were built before the repository took its current name. Verify them with `-R Jeff909Dev/dice-fx`.
+The second command prints `source=Notarized Developer ID` for a signed release.
+
+Releases up to 1.1.0 are unsigned and carry a GitHub build attestation instead. Verify them with `gh attestation verify Effectista-*-macOS.pkg -R Jeff909Dev/effectista`. Releases up to 1.0.1 were built before the repository took its current name, so they need `-R Jeff909Dev/dice-fx`.
 
 ## Uninstall
 

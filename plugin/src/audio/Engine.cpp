@@ -56,6 +56,10 @@ void Engine::prepare (double sampleRate)
     timelineMask = size - 1;
 
     const auto c = read();
+    // At most one change per input sample, plus the current and previous snapshots at wrap.
+    automation.resize ((size_t) delay + 2);
+    latest = delayedReader = pitchReader = 0;
+    automation[0] = { c };
     single.prepare (sampleRate, c.single);
     singleRan = true;
     step.prepare (sampleRate, c.steps);
@@ -73,18 +77,59 @@ void Engine::prepare (double sampleRate)
     gain.snap (c.gain);
 }
 
+void Engine::recordControls (std::int64_t first)
+{
+    const auto c = read();
+    if (first == 0)
+        automation[0] = { c };   // the host may set initial values after prepare, before playback
+    else if (c != automation[latest].controls)
+    {
+        automation[latest].until = first;
+        latest = (latest + 1) % automation.size();
+        automation[latest] = { c };
+    }
+}
+
+const Engine::Controls& Engine::controlsAt (std::int64_t first, size_t& reader, int& n) const
+{
+    if (first >= automation[reader].until)
+        reader = (reader + 1) % automation.size();
+    const auto& snapshot = automation[reader];
+    if (first + n > snapshot.until)
+        n = (int) (snapshot.until - first);
+    return snapshot.controls;
+}
+
+void Engine::shift (std::int64_t first, float* left, float* right, float* outL, float* outR, int n)
+{
+    // Signalsmith centres a transposition change inputLatency() samples behind its input.
+    for (int done = 0; done < n;)
+    {
+        int m = n - done;
+        const float semitones = controlsAt (first + done - stretch.inputLatency(), pitchReader, m).shift;
+        if (semitones != stretchShift)
+        {
+            stretchShift = semitones;
+            stretch.setTransposeSemitones (semitones);
+        }
+        float* in[] { left + done, right + done };
+        float* out[] { outL + done, outR + done };
+        stretch.process (in, m, out, m);
+        done += m;
+    }
+}
+
 void Engine::catchUpShifter (std::int64_t first)
 {
-    // What it held is long gone: kCatchUp of the input before `first` replaces all of it (its
-    // block and the frames still sounding in its output), so it plays on as if it never stopped.
+    // Prime the silent history at the first audible pitch. Replay any subsequent note changes
+    // up to the analysis centre, even when several arrived while the shifter was asleep.
+    pitchReader = delayedReader;
     float l[kChunk], r[kChunk], outL[kChunk], outR[kChunk];
-    float* in[] { l, r };
-    float* out[] { outL, outR };
     for (std::int64_t at = first - catchUp; at < first; at += kChunk)
     {
         for (int i = 0; i < kChunk; ++i)
             capture.at (at + i, l[i], r[i]);
-        stretch.process (in, kChunk, out, kChunk);
+        shift (at, l, r, outL, outR, kChunk);
     }
 }
 
@@ -101,19 +146,20 @@ void Engine::process (float* left, float* right, int n, const Transport& transpo
     heardAtBlock = { heard.ppq, heard.beatsPerSample, heard.playing };
     for (int done = 0; done < n;)
     {
-        const int offset = (int) (capture.size() % kChunk);
-        const int m = std::min (n - done, kChunk - offset);
+        const auto first = capture.size();
+        recordControls (first);
+        int m = std::min (n - done, kChunk - (int) (first % kChunk));
+        const auto& c = controlsAt (first - delay, delayedReader, m);
         auto t = transport;
         if (t.playing)
             t.ppq += done * t.beatsPerSample;
-        chunk (left + done, right + done, m, t, inputTap, outputTap);
+        chunk (left + done, right + done, m, t, c, inputTap, outputTap);
         done += m;
     }
 }
 
-void Engine::chunk (float* left, float* right, int n, const Transport& transport, Analyser* inputTap, Analyser* outputTap)
+void Engine::chunk (float* left, float* right, int n, const Transport& transport, const Controls& c, Analyser* inputTap, Analyser* outputTap)
 {
-    const auto c = read();
     // A mono bus plays the stereo engine on both sides of its one channel and hears their mean.
     float monoRight[kChunk];
     const bool mono = right == left;
@@ -143,22 +189,14 @@ void Engine::chunk (float* left, float* right, int n, const Transport& transport
         single.reset();
 
     // PITCH's shifter plays only while PITCH is heard: at 0 st 0 ct, off, at MIX 0 or in STEP it
-    // rests, and the dry stands in for it. Coming back, it first plays what it missed from the
-    // capture, so it sounds from the knob's move with its output `delay` behind its input.
+    // rests, and the dry stands in for it. The delayed wet level and target decide when it wakes.
     float shiftedL[kChunk], shiftedR[kChunk];
     const bool shifts = singleRuns && single.hearsPitch();
     if (shifts)
     {
-        if (c.shift != stretchShift)
-        {
-            stretchShift = c.shift;
-            stretch.setTransposeSemitones (c.shift);
-        }
         if (! shifterLive)
             catchUpShifter (first);
-        float* in[] { left, right };
-        float* out[] { shiftedL, shiftedR };
-        stretch.process (in, n, out, n);
+        shift (first, left, right, shiftedL, shiftedR, n);
     }
     shifterLive = shifts;
 

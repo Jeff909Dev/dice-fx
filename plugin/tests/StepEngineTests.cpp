@@ -118,6 +118,45 @@ TEST_CASE ("step: REVERSE plays backwards what came before its run: sample i rea
     }
 }
 
+TEST_CASE ("step: looping the second beat inside REVERSE keeps playing and starts a new read, even with only ppq")
+{
+    constexpr int block = 480;   // divides both a beat and the latency
+    constexpr long beat = 24000, jump = 2 * beat, stop = 3 * beat;
+    auto t = Timeline::at (120);
+    t.jump (jump, 1.0).stop (stop);
+    for (const bool reportsPlaying : { true, false })
+    {
+        auto p = stepPlugin (gridOf (StepKind::reverse, 0xffff), {}, block);
+        p.head->reportsPlaying = reportsPlaying;
+        const int latency = p.latency();
+        bool playingAtJump = false;
+        const auto out = p.play (ramp (stop + 9600), block, t, [&] (long at) {
+            if (at == jump + latency + block)
+                playingAtJump = p->state().transport.playing.load();
+        });
+        CHECK (playingAtJump);
+        // The old head reads silence. Crossfade to the last sample before the landing,
+        // then read backwards from there, still inside the very first block.
+        CHECK_NEAR (readAt (out, latency, jump), (jump - 1.0) / (kX + 1), 0.05);
+        CHECK_NEAR (readAt (out, latency, jump + kX), jump - 1 - kX, 0.05);
+        CHECK_NEAR (readAt (out, latency, jump + block), jump - 1 - block, 0.05);
+        CHECK (! p->state().transport.playing.load());
+        const long released = stop + (reportsPlaying ? 0 : block) + kX;
+        CHECK_NEAR (readAt (out, latency, released), (double) released, 0.05);
+    }
+}
+
+TEST_CASE ("step: advancing negative ppq alone plays the last steps of the grid during count-in")
+{
+    auto p = stepPlugin (gridOf (StepKind::gate, 0xf000));
+    p.head->reportsPlaying = false;
+    auto t = Timeline::at (120);
+    t.jump (0, -1.0);
+    const auto out = p.play (ramp (16000), 512, t);
+    CHECK (p->state().transport.playing.load());
+    CHECK_NEAR (readAt (out, p.latency(), 1000), 0, 0.05);
+}
+
 TEST_CASE ("step: TAPE STOP slows what arrives from 1 to 0 (i - i^2/2n); START spins up from a stop, i^2/2n, reading only the past")
 {
     for (const double bpm : { 124.0, 128.0 })
@@ -357,6 +396,26 @@ TEST_CASE ("step: a stop, a loop jump into a run and a tempo change never click;
     CHECK (maxDiffDb (out, in, l, stopped + kX + 2, n - l) < -120);
 }
 
+TEST_CASE ("step: changing ECHO TIME from 1/8 to 3/16 at a 100 Hz crest moves no faster than the steady signal")
+{
+    constexpr int block = 120;
+    constexpr long change = 24000 + block;   // 50 cycles and a quarter at 48 kHz
+    auto p = stepPlugin (gridOf (StepKind::echo, 0xffff), { { "step.echo.amount", 0 }, { "step.echo.option", 1 } }, block);
+    const auto out = p.play (sine (48000, 100, 0.5), block, Timeline::at (120), [&] (long at) {
+        if (at == change)
+            p.set ("step.echo.option", 2);
+    });
+    const long crest = change + p.latency();
+    // At 120 BPM the taps differ by 12.5 cycles. The return adds 0.4 before and subtracts it after.
+    CHECK_NEAR (out.l[(size_t) crest - 480], 0.9, 1e-5);
+    CHECK_NEAR (out.l[(size_t) crest + 480], 0.9 - 0.8 * 481 / 961, 1e-5);
+    CHECK_NEAR (out.l[(size_t) crest + 960], 0.1, 1e-5);
+    const double steady = largestJump (out, crest - 4800, crest - 480);
+    const double moving = largestJump (out, crest - 480, crest + 1440);
+    report ("ECHO TIME: largest jump " + std::to_string (moving) + ", steady " + std::to_string (steady));
+    CHECK (moving <= steady);
+}
+
 TEST_CASE ("step: ECHO and VERB ring on after their step")
 {
     const auto click = [] (size_t n) { Stereo s (n); s.l[12 * 6000 + 100] = s.r[12 * 6000 + 100] = 1.0f; return s; };
@@ -401,4 +460,19 @@ TEST_CASE ("step: without a host's playhead the internal clock plays the grid fr
     // ppq 0 is this block's first input sample: the gate's 4 steps (24000 samples) from there.
     const long l = p.latency();
     CHECK (rmsDb (playing.l, l + kX + 100, l + 24000 - kX) < -200);
+}
+
+TEST_CASE ("automation: STEP plays a new GATE pattern together with its new depth on the input timeline")
+{
+    auto p = stepPlugin ({}, {}, 333);
+    const long edge = 77 * 333, offset = 1920;
+    Stereo in (48000);
+    in.l[(size_t) (edge - offset)] = in.l[(size_t) (edge + offset)] = 1;
+    const auto out = p.play (in, 333, Timeline::at (125), [&] (long at) {
+        if (at == edge)
+            p.grid (gridOf (StepKind::gate, 0xffff)).set ("step.gate.amount", 0.5);
+    });
+    const long heard = edge + p.latency();
+    CHECK_EQ (out.l[(size_t) (heard - offset)], 1.0f);
+    CHECK_NEAR (out.l[(size_t) (heard + offset)], 0.5 * (1 - std::exp (-(offset + 1) / 960.0)), 1e-5);
 }

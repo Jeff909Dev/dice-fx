@@ -86,9 +86,37 @@ TEST_CASE ("realtime: blocks of 1, 37, 64, 512 and 4096 samples play the same, t
         {
             const double diff = maxDiffDb (out[block], out[512], 0, 0, (long) in.size());
             std::printf ("    %s, blocks of %d: %.1f dBFS from blocks of 512\n", step ? "STEP" : "SINGLE", block, diff);
-            CHECK (diff < -120);
+            CHECK (diff < -144);
         }
+        CHECK (maxDiffDb (out[1], out[4096], 0, 0, (long) in.size()) < -144);
     }
+}
+
+TEST_CASE ("realtime: OUTPUT can change every sample across multiple wraps of the automation ring")
+{
+    Plugin p;
+    p.prepare (44100, 1);
+    const int delay = p.latency(), n = 4 * delay;
+    Stereo in ((size_t) n);
+    std::fill (in.l.begin(), in.l.end(), 1.0f);
+    const auto outputDb = [] (long at) { return -12.0 + 3.0 * (double) (at % 5); };
+    const auto out = p.play (in, 1, Timeline::at (125, 44100), [&] (long at) {
+        p.set ("output", outputDb (at));
+    });
+
+    // The host set -12 dB after prepare. That first value also covers the initial silence.
+    dfx::dsp::Smoothed gain;
+    gain.prepare (44100, 0.020);
+    gain.snap (1);
+    double worst = 0;
+    for (int i = 0; i < n; ++i)
+    {
+        gain.target = (float) std::pow (10.0, outputDb (std::max (0, i - delay)) / 20);
+        const float expected = gain.next();
+        if (i >= delay)
+            worst = std::max (worst, (double) std::abs (out.l[(size_t) i] - expected));
+    }
+    CHECK_NEAR (worst, 0, 1e-6);
 }
 
 TEST_CASE ("realtime: processBlock never allocates: SINGLE and STEP busy, blocks of 1 to 4096 (more than prepared), a mode switch, BYPASS, a tempo change, a jump and a stop")

@@ -66,7 +66,7 @@ private:
         double read (std::int64_t d) const;
         bool same (const Law& o) const
         {
-            return kind == o.kind && (kind < 0 || (runStep == o.runStep && start == o.start && sliceIndex == o.sliceIndex));
+            return kind == o.kind && (kind < 0 || (s0 == o.s0 && sliceIndex == o.sliceIndex));
         }
     };
 
@@ -90,6 +90,7 @@ private:
     Run run;
 
     Law law, previous;
+    double nextPpq = 0;           // expected position of the next delayed sample
     double since = 1e9;            // samples since the law changed
 
     std::array<float, kStepKinds> env {};
@@ -101,7 +102,8 @@ private:
     dsp::Crusher crusher[2];
 
     std::array<std::vector<float>, 2> echoBuffer;
-    int echoLength = 0, echoWrite = 0, echoDelay = 1;
+    dsp::DelayTap echoTap;
+    int echoLength = 0, echoWrite = 0, echoDelay = 0;
     float echoLow[2] {}, damp = 0.5f;
 
     juce::Reverb reverb;

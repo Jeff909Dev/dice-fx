@@ -1,4 +1,5 @@
 #include "StepEngine.h"
+#include "../domain/Params.h"
 
 namespace dfx
 {
@@ -55,6 +56,7 @@ void StepEngine::prepare (double rate, const StepControls& c)
     sampleRate = rate;
     xfade = std::max (1.0, std::round (kStepXfadeMs * 0.001 * rate));
     echoLength = std::max (2, (int) std::ceil (kEchoSeconds * rate));
+    echoTap.prepare (rate, kDelayXfadeMs);
     for (auto& b : echoBuffer)
         b.assign ((size_t) echoLength, 0.0f);
     damp = (float) (1.0 - std::exp (-2.0 * dsp::kPi * kEchoDampHz / rate));
@@ -74,6 +76,8 @@ void StepEngine::reset()
     for (auto& b : echoBuffer)
         std::fill (b.begin(), b.end(), 0.0f);
     echoWrite = 0;
+    echoDelay = 0;
+    echoTap.reset();
     echoLow[0] = echoLow[1] = 0;
     svf[0].reset();
     svf[1].reset();
@@ -134,7 +138,10 @@ void StepEngine::place (std::int64_t d, const StepMoment& m)
             target.kind = r.kind;
             target.runStep = r.first;
             target.start = r.kind == kTape && controls.option[(size_t) kTape] == 1;
-            if (law.kind == target.kind && law.runStep == target.runStep && law.start == target.start)
+            // Allow one sample of host rounding. Even in the same run a jump starts a new
+            // read head, with the old one carrying on underneath for the usual crossfade.
+            const bool continuous = std::abs (m.ppq - nextPpq) <= m.beatsPerSample;
+            if (continuous && law.kind == target.kind && law.runStep == target.runStep && law.start == target.start)
             {
                 target.s0 = law.s0;
                 target.n = law.n;
@@ -172,6 +179,7 @@ void StepEngine::place (std::int64_t d, const StepMoment& m)
         since = 0;
     }
     law = target;
+    nextPpq = m.ppq + m.beatsPerSample;
 }
 
 float StepEngine::envelope (int kind, std::int64_t step, double samplesLeft) const
@@ -188,13 +196,10 @@ float StepEngine::envelope (int kind, std::int64_t step, double samplesLeft) con
 void StepEngine::echoOut (float inL, float inR, float& l, float& r)
 {
     // the echo: its taps damped above 4 kHz and fed back.
-    int readAt = echoWrite - echoDelay;
-    if (readAt < 0)
-        readAt += echoLength;
+    const auto [yl, yr] = echoTap.read (echoBuffer, echoWrite, echoDelay);
     const float fb = kEchoFeedback * amount[(size_t) kEcho].value;
     float* bl = echoBuffer[0].data();
     float* br = echoBuffer[1].data();
-    const float yl = bl[readAt], yr = br[readAt];
     echoLow[0] += damp * (yl - echoLow[0]);
     echoLow[1] += damp * (yr - echoLow[1]);
     bl[echoWrite] = inL + fb * echoLow[0];

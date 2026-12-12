@@ -56,6 +56,7 @@ struct PlayHead final : juce::AudioPlayHead
 {
     const Timeline* timeline = nullptr;
     long sample = 0;
+    bool reportsPlaying = true;   // false for a host that only advances ppq
     juce::Optional<PositionInfo> getPosition() const override;
 };
 

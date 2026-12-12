@@ -49,7 +49,7 @@ juce::Optional<juce::AudioPlayHead::PositionInfo> PlayHead::getPosition() const
     PositionInfo info;
     info.setPpqPosition (timeline->ppq (sample));
     info.setBpm (timeline->bpm (sample));
-    info.setIsPlaying (timeline->playing (sample));
+    info.setIsPlaying (reportsPlaying && timeline->playing (sample));
     return info;
 }
 

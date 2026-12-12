@@ -65,13 +65,13 @@ The C++ and TypeScript suites read the same fixtures for grid normalization, see
 `PluginState` (`plugin/src/domain/PluginState.h`) holds everything the plugin keeps:
 
 - The host parameters, in an `AudioProcessorValueTreeState` built from `paramSpecs()`.
-- The step grid: `steps`, `rate` and each row's steps. It is state, not a parameter, so it is never automatable.
+- The step grid comprises `steps`, `rate` and each row's steps. It is saved with the set and cannot be automated. When `step.setGrid` (including CLEAR) or `step.dice` changes the grid, `PluginState::apply` sends one `nonParameterStateChanged` notice on the message thread. Restoring a set sends none. JUCE forwards this notice to VST3 hosts only (see `implementation-notes.md`).
 - The name of the last preset loaded.
 - The internal clock's tempo and its play state.
 
 The bridge's commands land in `PluginState::apply`, and `PluginState::view` draws the `EngineState` the UI receives. `PluginState::serial` rises with every change the UI should see, including host automation. The editor sends `dfx_state` when the serial moves.
 
-The audio thread reads only atomics. These are the APVTS's raw values, grouped by meaning in `ParamAtomics`, the grid in `SharedGrid`, and the transport in `TransportState`. `SharedGrid` keeps one atomic per field. A grid that changes between two loads plays half old for one block and never tears inside a sample.
+The audio thread reads only atomics. These are the APVTS's raw values, grouped by meaning in `ParamAtomics`, the grid in `SharedGrid`, and the transport in `TransportState`. `SharedGrid` keeps one atomic per field. A grid that changes between two loads can give one chunk a mix of old and new fields.
 
 The plugin state is the APVTS tree as XML, with four extra properties: `grid` (a `StepGrid` as JSON), `preset`, `internalBpm` and `version`. `setStateInformation` restores it on the message thread. A parameter the saved tree has no child for takes its default: a 1.0.x state has no `delay.*`, and the APVTS alone would keep what the instance had (`StateTests.cpp`).
 
@@ -115,19 +115,19 @@ One mode processes at a time, and a change crossfades over 10 ms. `contract.ts` 
 
 ### Two timelines
 
-The live timeline is what arrives. Each sample goes into three places:
+On the live timeline, each input sample enters the stereo capture (`Capture.h`, 20 s) and feeds PITCH's shifter when it runs. The timeline ring keeps the sample's ppq, tempo and play state. All three use the sample count since `prepareToPlay`.
 
-- the capture (`Capture.h`), a stereo ring of the last 20 s indexed by the count of samples received since `prepareToPlay`;
-- the timeline ring, which keeps each sample's ppq, tempo and play state;
-- PITCH's shifter.
+The engine reads the parameter and grid atomics at each chunk's first input sample, including partial chunks at host block boundaries. A second ring stores each changed snapshot until the exact input sample where the next one starts. `prepare` reserves `latency() + 2` slots, enough for a change every sample and the previous snapshot at wrap. The first read covers the initial silence too, including values the host set between preparation and playback.
 
-Everything else runs `latency()` samples later, on the delayed timeline. Its input is the capture read that far back, and its ppq is the ring's. The shifter's output lands on that timeline by itself. So every path is the input delayed by the same amount: each dry, a kind that is off, all of STEP, and BYPASS. Effects act on the input's ppq, as the host's delay compensation expects.
+At sample `t`, the delayed timeline reads the audio, transport and controls from `t - latency()`. This includes MODE, MIX, OUTPUT, BYPASS, every SINGLE stage and every STEP row. The grid travels with the row settings so a new pattern from `step.dice` plays with its own settings. The UI shows edits immediately. Manual changes reach the sound after the same delay as automation.
 
-The engine cuts the audio into chunks of 32 samples aligned on the count of samples received, whatever the host's block. It reads the parameters once a chunk, sets the shifter's transposition and the reverbs' SIZE and DAMP at chunk edges, and does everything else sample by sample. So a block of 1 sample and a block of 4096 play the same (`RealtimeTests.cpp`: -144 dBFS or better, through a tempo change, a loop jump, the mode switch and BYPASS).
+Chunks end at multiples of 32 input samples, host block boundaries or the next delayed change, whichever comes first. A change can therefore land between two 32-sample boundaries even at 44.1 kHz, where the latency leaves a remainder of 12. `RealtimeTests.cpp` compares blocks of 1 and 4096 to -144 dBFS through a tempo change, a loop jump, the mode switch and BYPASS.
 
 ### Latency
 
 PITCH is Signalsmith Stretch with `presetDefault` at the sample rate, with a fixed seed. The plugin reports `inputLatency() + outputLatency()` of that shifter from the constructor and from `prepareToPlay`, and never changes it. That is 5760 samples at 48 kHz (120 ms) and 5292 at 44.1 kHz. A latency that moved with PITCH would make Live re-align the track mid-song.
+
+Signalsmith centres transposition at its analysis time. A separate reader follows semitones and FINE at `t - inputLatency()` and splits the shifter's calls at changes. Its output arrives `outputLatency()` samples later, alongside the delayed dry. PITCH's on/off and MIX use the full delay, as does the decision to blend back to dry at zero shift.
 
 A study measured smaller configurations against the offline pitch reference, on a synthesized chord and a drum loop at five shifts. Every smaller block (`presetCheaper`, or 5120 down to 512 samples) lost 8 to 24 dB of partial purity on the chord. The bass partials smear, and at +7 st the bass lands up to 33 cents sharp. A 2048-sample block (43 ms) is cleaner on drums but loses 19 dB on chords. `plugin/tools/pitch-study/` holds the study's program, its decision rule and the run the latency was chosen from (`results.txt`). `run.sh` reruns it.
 
@@ -164,9 +164,11 @@ DELAY is a send. Each sample goes into a stereo line at DELAY times on, and the 
 - TAPE STOP: `s0 + i - i^2 / 2n`, holding at n/2 if the run outlasts n.
 - TAPE START: `s0 + i^2 / 2n`, then on at full speed. This law keeps the curve, starts on the input with no jump and ends n/2 behind it.
 
-Here `s0` is where the run started on this timeline, `i` the samples since, and `n` the samples from `s0` to the run's end at that moment's tempo. A run the transport enters part-way starts where it lands. Every read is clamped to the sample that plays, and a read the capture no longer holds is silence. Each change of law crossfades over 3 ms, with the old law carrying on under the new one.
+Here `s0` is where the run started on this timeline, `i` the samples since, and `n` the samples from `s0` to the run's end at that moment's tempo. A run the transport enters part-way starts where it lands. STEP predicts the next delayed ppq from the current sample's tempo. A difference of more than one sample starts a new read at the landing, even inside the same run. Every read is clamped to the sample that plays, and a read the capture no longer holds is silence. Each change of law crossfades over 3 ms, with the old law carrying on under the new one.
 
-FILTER, CRUSH, GATE, ECHO and VERB are processed with a 3 ms envelope: in over the 3 ms before a run, out over its last 3 ms. Each envelope never moves faster than that ramp, so a start, a stop or a jump fades too. The echo and its own reverb keep ringing after a run and when the transport stops. At 120 BPM, where a step is a whole number of samples, the five kinds match the `StepFx` to the bit (`StepEngineTests.cpp`).
+FILTER, CRUSH, GATE, ECHO and VERB use a 3 ms envelope that fades in over the 3 ms before a run and out over its last 3 ms. Each envelope never moves faster than that ramp, so a start, a stop or a jump fades too. The echo and its own reverb keep ringing after a run and when the transport stops. At a fixed TIME and 120 BPM, where a step is a whole number of samples, the five kinds match the `StepFx` reference to the bit (`StepEngineTests.cpp`).
+
+ECHO and SINGLE DELAY share `dsp::DelayTap` in `Dsp.h`. A TIME or tempo change crossfades both channels between the old and new reads over 20 ms. The return and feedback use the same blend. A change during the fade waits until it ends, then the latest request wins.
 
 ### Mode, MIX, OUTPUT and BYPASS
 
@@ -176,7 +178,7 @@ A mode runs while it is heard: SINGLE while the mode crossfade has any SINGLE in
 
 `processBlock` never allocates, locks or logs. `RealtimeTests.cpp` replaces every `operator new` of the test binary and counts inside `processBlock`: zero, in blocks of 1, 512 and 4096 (more than prepared), through a mode switch, BYPASS, a tempo change, a jump and a stop. A 512-sample block at 48 kHz costs 21 us at rest, 87 us with every SINGLE kind on (DELAY included) and 20 us with every STEP row playing. That is under 1 % of the block's 10.7 ms. These move by a quarter from run to run with what else the Mac does. The worst block is about 250 us, when the shifter computes a spectrum. The shifter's `processSpectrum` is the largest cost, then JUCE's reverb.
 
-The shifter plays only while PITCH is heard (`SingleChain::hearsPitch`: it shifts, it is on and its MIX is over 0, or its 20 ms fade still sounds). At 0 st 0 ct, off, at MIX 0, in STEP or fully bypassed it rests, and the chain reads the dry in its place. That took the cost at rest from 65 to 20 us, and STEP's from 72 to 20. The latency never moves. When PITCH comes back, `Engine::catchUpShifter` first plays it the capture's last 11520 samples (twice its 5760-sample block at 48 kHz), so its output from the knob's move is the input the latency before, shifted, with nothing missing. That is about 1 ms of work in one block (estimated from the shifter's 45 us per 512 samples). `SingleTests.cpp` checks that it sounds from the move, at the new pitch, in line with its dry and without a click; a shifter that came back cold played nothing for 120 ms (-38 dB).
+The shifter plays only while PITCH is heard (`SingleChain::hearsPitch`: it shifts, it is on and its MIX is over 0, or its 20 ms fade still sounds). At 0 st 0 ct, off, at MIX 0, in STEP or fully bypassed it rests, and the chain reads the dry in its place. That took the cost at rest from 65 to 20 us, and STEP's from 72 to 20. The latency never moves. When PITCH comes back, `Engine::catchUpShifter` replays the capture's last 11520 samples at 48 kHz. It primes the shifter at the first audible pitch, then follows changes from the delayed reader up to Signalsmith's analysis time. This costs about 1 ms in one block (estimated from the shifter's 45 us per 512 samples). `SingleTests.cpp` checks that the dry stays intact up to the delayed change, that PITCH comes in without a gap and that a change of note and MIX matches a continuously running Signalsmith reference.
 
 ### DEMO
 
@@ -194,7 +196,7 @@ The options are `--preset`, `--mode`, `--set <param id>=<value>`, `--grid <StepG
 
 ## Transport and latency
 
-Inside a host, the host's ppq and tempo drive the grid and the LFOs. Live as an AU never says it plays, so a ppq that advances by one block counts as playing. A host that has said it plays is believed when it says it stopped. Without a playhead, the internal clock runs at `internalBpm` from the UI's play button. Stopped, the internal clock sits at ppq 0.
+Inside a host, the host's ppq and tempo drive the grid and the LFOs. Live as an AU never says it plays, so a ppq that advances by one block counts as playing, including before beat zero. After a regular advance, one jump keeps playing through the loop boundary. The next block must advance again. An unchanged ppq stops the grid. A host that has said it plays is believed when it says it stopped. Without a playhead, the internal clock runs at `internalBpm` from the UI's play button. Stopped, the internal clock sits at ppq 0.
 
 The Standalone has no input bus, so it never asks for the microphone. Its input is a demo loop synthesized in code.
 
@@ -221,7 +223,9 @@ The UI is a view: it sends commands and draws `EngineState`. It uses a shared de
 
 The shell is the header (the logo, the name, the build id, SINGLE or STEP FX, the preset menu, the transport and BYPASS), the main area, and the footer (MIX, OUTPUT and the IN and OUT meters). The editor opens at 976 by 448, with a minimum of 912 by 424. Each SINGLE unit needs about 104 px for its two modifiers and their labels, so the eight units set the minimum width. At the default size the frequency plot is 136 px tall in SINGLE and 116 px in STEP. Every control stays visible at both sizes.
 
-The main area (`Main` in `app.tsx`) is a grid whose first row is the spectrogram in both modes: the frequency axis on the left, the picture and its in/out strip beside it. The axis and the picture keep their place in the React tree across modes, so a mode switch keeps the picture and only stretches it to its new width.
+The main area (`Main` in `app.tsx`) is a grid with the spectrogram in the first row in both modes, the frequency axis on the left and the picture and its in/out strip beside it. The axis and the picture keep their place in the React tree across modes, so a mode switch keeps the picture and only stretches it to its new width.
+
+`Main` also keeps PATTERN FOR and DENSITY in React state for the life of the page, including while SINGLE replaces the STEP panel. Only New pattern sends them to the engine, as arguments to `step.dice`. A fresh page starts at DRUMS and 50 %.
 
 - **SINGLE** (`components/single/single-chain.tsx`). The second row is the chain, left to right in the order the sound goes through it: PITCH, DRIVE, CRUSH, FILTER, PUNCH, PAN, DELAY, VERB, a thin line linking each unit to the next. Each unit is its name on its on/off (an LED toggle, white when on), its main knob (56 px, the value inside, FILTER's `LP2k5` and PAN as `L40`), and its two modifiers (40 px, value inside, label under, DELAY's TIME as its note, `3/16`). Every range, default, step and label comes from `SINGLE_FX_SPECS` through `domain/single-fx.ts`. A knob's arc grows from the middle exactly when its default is the middle of its range, where it does nothing (PITCH, FINE, TONE, RATE, FILTER, PUNCH, SPEED, SUSTAIN, PAN and WIDTH). TIME's dotted 8th also sits mid-range, but a note is not an amount, so its arc grows from the left. Double-click returns a knob to its default. An effect that is off loses its raised panel and its knobs go grey, all still turning.
 - **STEP FX** (`components/step-fx/step-fx-panel.tsx`). Three columns: the rows' names (84 px), the steps, and the settings (240 px). The axis sits over the names, and the picture spans exactly the steps' column, so a step and its sound share their x. Beside the picture are the pattern's controls: STEPS, RATE and the pattern's length, PATTERN FOR (the role groups, because the plugin cannot know what the track plays), DENSITY, the new pattern button and CLEAR. The new pattern button is an icon that sends `step.dice`. Its name, tooltip and icon are one of three directions, and `NEW_PATTERN` in `components/step-fx/new-pattern.ts` picks it: BLEND (two rings), SHUFFLE (crossing arrows) or NEW IDEA (a spark). SHUFFLE is the one in use. Each is called New pattern, because the action deals a fresh pattern and never reorders the painted steps. Under it each row has its on/off and name (one button), its 20 px row of steps, and on its line its amount (label, a 20 px dial and the value) and its option (a 20 px segmented control). Every row's settings show at once, because each is a host parameter. Painting follows `paintStep`, and the playing step is the amber column.

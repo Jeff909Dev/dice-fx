@@ -470,10 +470,10 @@ TEST_CASE ("single: PITCH lines up with its dry: at +1 ct the shifted pings' env
     CHECK (std::abs (best) <= 48);
 }
 
-TEST_CASE ("single: PITCH that comes back after resting at 0 st plays at once: the new pitch, no gap, in line with its dry")
+TEST_CASE ("single: PITCH that comes back after resting at 0 st plays from the delayed edge, with no gap, in line with its dry")
 {
-    // At 0 st 0 ct, or off, PITCH has nothing to play. When it moves again it must sound from its
-    // knob's move, as every other knob does: no 120 ms of silence while the shifter fills up.
+    // At 0 st 0 ct PITCH rests. Its return must coincide with the delayed dry, with no
+    // extra 120 ms of silence while the shifter fills up.
     const long resume = 94 * kBlock;   // 2 s in, at a block's edge
     const auto playFrom = [&] (const Stereo& in, double st, double ct)
     {
@@ -483,6 +483,7 @@ TEST_CASE ("single: PITCH that comes back after resting at 0 st plays at once: t
             if (at == resume)
                 p.set ("pitch.amount", st).set ("pitch.a", ct);
         });
+        CHECK_EQ (maxDiffDb (out, in, p.latency(), 0, resume), -400.0);
         return std::pair { std::move (out), p.latency() };
     };
 
@@ -502,8 +503,9 @@ TEST_CASE ("single: PITCH that comes back after resting at 0 st plays at once: t
         }
         return range;
     };
-    const auto crossing = window (resume, resume + 4800), settled = window (resume + 4800, resume + 12000);
-    const double hz = peakHz (powerSpectrum (tone.l, resume + 1200, 12), kRate);
+    const long heard = resume + l;
+    const auto crossing = window (heard, heard + 4800), settled = window (heard + 4800, heard + 12000);
+    const double hz = peakHz (powerSpectrum (tone.l, heard + 1200, 12), kRate);
     report ("PITCH back to +7 st: 10 ms windows " + std::to_string (crossing.first) + " to " + std::to_string (crossing.second)
             + " dB from steady while it crossfades, " + std::to_string (settled.first) + " to " + std::to_string (settled.second) + " after; "
             + std::to_string (1200.0 * std::log2 (hz / 440.0)) + " ct in its first 85 ms");
@@ -529,7 +531,7 @@ TEST_CASE ("single: PITCH that comes back after resting at 0 st plays at once: t
     for (long lag = -480; lag <= 480; ++lag)
     {
         double dot = 0;
-        for (long i = resume - latency + 1200; i < resume - latency + 24000; ++i)
+        for (long i = resume + 1200; i < resume + 24000; ++i)
             dot += eo[(size_t) (i + latency + lag)] * ei[(size_t) i];
         if (dot > bestDot)
         {
@@ -738,12 +740,12 @@ TEST_CASE ("single: DELAY rings on after its knob drops, and turned off, or with
         p.set ("delay.amount", 1).set ("delay.a", k16th).set ("delay.b", 1).prepare (kRate, 64);
         const long l = p.latency();
         // On a block's edge between the first echo and the second; back 300 ms later.
-        const long stop = (at + l + every + every / 2) / 64 * 64, start = stop + 14400, n = start + 4 * every;
+        const long stop = (at + every + every / 2) / 64 * 64, start = stop + 14400, n = start + l + 4 * every;
         auto out = p.play (impulse ((size_t) n, (size_t) at), 64, Timeline::at (120), [&] (long s) {
             if (c != nullptr && s == stop) c->stop (p);
             if (c != nullptr && s == start) c->start (p);
         });
-        return std::pair { std::move (out), start };
+        return std::pair { std::move (out), start + l };
     };
     const auto [untouched, start] = play (nullptr);
     const long n = (long) untouched.size();
@@ -801,13 +803,12 @@ namespace
             if (at == 24000) change (p);
             if (at == 48000) back (p);
         });
-        // A parameter acts when it is set, on what plays then: the output's time, not the input's.
-        const long l = p.latency();
+        const long l = p.latency(), changeAt = 24000 + l, backAt = 48000 + l;
         double near = 0;
-        for (const long at : { 24000L, 48000L })
+        for (const long at : { changeAt, backAt })
             near = std::max (near, largestJump (out, at - 64, at + 2400));
-        const double elsewhere = std::max ({ largestJump (out, l + 4800, 24000 - 64), largestJump (out, 24000 + 2400, 48000 - 64),
-                                             largestJump (out, 48000 + 2400, 96000) });
+        const double elsewhere = std::max ({ largestJump (out, l + 4800, changeAt - 64), largestJump (out, changeAt + 2400, backAt - 64),
+                                             largestJump (out, backAt + 2400, 96000) });
         return { near, elsewhere };
     }
 }
@@ -874,9 +875,10 @@ TEST_CASE ("single: DELAY's first echo fades in, a TIME after it turns on or the
             if (at == 48000) p.set (id, id == "mode" ? 0 : 1);
         });
         // Elsewhere: with the echo, and the dry alone after the switch until the first echo comes.
-        const double near = largestJump (out, 48000 + echo - 64, 48000 + echo + 2400);
-        const double elsewhere = std::max ({ largestJump (out, p.latency() + echo + 2400, 24000 - 64), largestJump (out, 48000 + 2400, 48000 + echo - 64),
-                                             largestJump (out, 48000 + echo + 2400, 96000) });
+        const long back = 48000 + p.latency(), first = back + echo;
+        const double near = largestJump (out, first - 64, first + 2400);
+        const double elsewhere = std::max ({ largestJump (out, p.latency() + echo + 2400, 24000 + p.latency() - 64),
+                                             largestJump (out, back + 2400, first - 64), largestJump (out, first + 2400, 96000) });
         report ("DELAY back from " + name + ": the first echo moves " + std::to_string (near) + " a sample, the sound elsewhere " + std::to_string (elsewhere));
         CHECK (near <= elsewhere + 0.01);
     }
@@ -904,9 +906,87 @@ TEST_CASE ("single: the mode switch and BYPASS crossfade over 10 ms; BYPASS play
     Plugin p;
     p.set ("drive.amount", 1).set ("verb.amount", 1).prepare (kRate);
     const auto out = p.play (in, 64, Timeline::at (124), [&] (long at) { if (at == 24000) p.set ("bypass", 1); });
-    // The switch acts on what plays when it is set (output sample 24000): from 10 ms after it, the
-    // delayed input exactly, the verb's tail gone; up to it, still the effect.
+    // Compare on the input timeline. From 10 ms after the switch the verb's tail is gone.
     const long l = p.latency();
-    CHECK (maxDiffDb (out, in, l, 24000 + 480 - l, 48000 - l) < -120);
-    CHECK (maxDiffDb (out, in, l, 24000 - 4800 - l, 24000 - l) > -40);
+    CHECK (maxDiffDb (out, in, l, 24000 + 480, 48000 - l) < -120);
+    CHECK (maxDiffDb (out, in, l, 24000 - 4800, 24000) > -40);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Automation follows the input through the reported latency.
+
+TEST_CASE ("automation: DELAY sends only the impulse after the move, at TIME with the 20 ms smoother")
+{
+    for (const int rate : { 44100, 48000 })
+        for (const int block : { 333, 512 })
+        {
+            Plugin p;
+            p.set ("delay.a", k16th).set ("delay.b", 0).prepare (rate, block);
+            const long edge = 77 * block, offset = rate * 40 / 1000;
+            const long time = rate * 60 / 125 / 4;
+            const long first = edge - offset + p.latency() + time, second = first + 2 * offset;
+            Stereo in ((size_t) (second + time + 1));
+            in.l[(size_t) (edge - offset)] = in.r[(size_t) (edge + offset)] = 1;
+            const auto out = p.play (in, block, Timeline::at (125, rate), [&] (long at) {
+                if (at == edge) p.set ("delay.amount", 1);
+            });
+            const float early = out.l[(size_t) first], sent = out.r[(size_t) second];
+            std::printf ("    %d Hz, %d samples: echoes L %.6f R %.6f\n", rate, block, early, sent);
+            CHECK_EQ (early, 0.0f);
+            CHECK_NEAR (sent, 1 - std::exp (-(double) (offset + 1) / (0.020 * rate)), 1e-5);
+            CHECK_EQ (loudestBut (out, first, (long) out.size(), { first, second }), 0.0);
+        }
+}
+
+TEST_CASE ("automation: BYPASS starts its 10 ms fade at the input block edge plus the latency")
+{
+    Plugin p;
+    p.set ("output", -12).prepare (44100, 333);
+    const long edge = 77 * 333, heard = edge + p.latency();
+    Stereo in ((size_t) (heard + 512));
+    std::fill (in.l.begin(), in.l.end(), 1.0f);
+    const auto out = p.play (in, 333, Timeline::at (125, 44100), [&] (long at) {
+        if (at == edge) p.set ("bypass", 1);
+    });
+    const double active = std::pow (10.0, -12.0 / 20);
+    CHECK_NEAR (out.l[(size_t) heard - 1], active, 1e-6);
+    CHECK_NEAR (out.l[(size_t) heard], active + (1 - active) / 441, 1e-6);
+    CHECK_EQ (out.l[(size_t) heard + 441], 1.0f);
+}
+
+TEST_CASE ("automation: PITCH changes note at Signalsmith's processing time and MIX at the delayed dry")
+{
+    const int edge = 77 * 333, n = 48000;
+    const auto in = sine (n, 440, 0.5);
+    Plugin p;
+    p.set ("pitch.amount", 7).prepare (kRate, 333);
+    const auto out = p.play (in, 333, Timeline::at (125), [&] (long at) {
+        if (at == edge) p.set ("pitch.amount", -5).set ("pitch.b", 0.5);
+    });
+
+    // A continuously running shifter, with the note change between two calls.
+    signalsmith::stretch::SignalsmithStretch<float> reference { 0x1d1ce };
+    reference.presetDefault (2, (float) kRate);
+    Stereo expected (n);
+    const auto shift = [&] (int start, int count, float semitones) {
+        const float* src[] { in.l.data() + start, in.r.data() + start };
+        float* dst[] { expected.l.data() + start, expected.r.data() + start };
+        reference.setTransposeSemitones (semitones);
+        reference.process (src, count, dst, count);
+    };
+    const int change = edge + reference.inputLatency(), heard = edge + p.latency();
+    shift (0, change, 7);
+    shift (change, n - change, -5);
+    dfx::dsp::Smoothed wet;
+    wet.prepare (kRate, 0.020);
+    wet.snap (1);
+    wet.target = 0.5f;
+    for (int i = heard; i < n; ++i)
+    {
+        const float dry = in.l[(size_t) (i - p.latency())];
+        const float w = wet.next();
+        for (auto* side : { &expected.l, &expected.r })
+            (*side)[(size_t) i] = dry + w * ((*side)[(size_t) i] - dry);
+    }
+    CHECK_EQ (maxDiffDb (out, expected, 0, edge, n), -400.0);
 }

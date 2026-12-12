@@ -57,7 +57,8 @@ void DiceFxProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     log ("prepare: " + juce::String (sampleRate) + " Hz, " + juce::String (samplesPerBlock) + " samples");
     input.prepare (sampleRate);
     output.prepare (sampleRate);
-    lastHostPpq = -1;
+    lastBlockBeats = 0;
+    advancedLastBlock = false;
     internalPpq = 0;
     engine.prepare (sampleRate);
     demo.prepare (sampleRate);
@@ -88,17 +89,21 @@ void DiceFxProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
     if (fromHost)
     {
-        // Some hosts (Live as AU) never say isPlaying: there, a ppq that advances by one block plays.
-        // A host that has said it plays is believed when it says it stopped, from that block on.
+        // Live as AU advances ppq without setting isPlaying. One regular advance allows one
+        // jump, so a loop keeps playing but a stationary ppq or a locate at rest cannot start it.
         hostSaysPlaying = hostSaysPlaying || playing;
-        if (! playing && ! hostSaysPlaying && lastHostPpq >= 0 && ppq != lastHostPpq && std::abs (ppq - (lastHostPpq + lastBlockBeats)) < 1e-3)
-            playing = true;
+        const bool advanced = lastBlockBeats > 0 && ppq > lastHostPpq && std::abs (ppq - (lastHostPpq + lastBlockBeats)) < 1e-3;
+        if (! hostSaysPlaying)
+            playing = advanced || (advancedLastBlock && ppq != lastHostPpq);
+        advancedLastBlock = advanced;
         lastHostPpq = ppq;
         lastBlockBeats = n * bpm / (60.0 * rate);
     }
     else
     {
         // The internal clock: stopped, it sits at ppq 0, so a play starts on the grid's first step.
+        lastBlockBeats = 0;
+        advancedLastBlock = false;
         bpm = transport.internalBpm.load (std::memory_order_relaxed);
         playing = transport.internalPlaying.load (std::memory_order_relaxed);
         if (! playing)

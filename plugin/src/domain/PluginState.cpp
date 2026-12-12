@@ -86,18 +86,24 @@ void PluginState::setParam (const std::string& id, double value)
         param->endChangeGesture();
 }
 
-void PluginState::setGrid (const StepFx& fx)
+bool PluginState::setGrid (const StepFx& fx)
 {
     {
         const std::scoped_lock guard (lock);
+        if (gridState.steps == fx.steps && gridState.rate == fx.rate
+            && std::equal (gridState.rows.begin(), gridState.rows.end(), fx.rows.begin(),
+                           [] (const StepRow& a, const StepRow& b) { return a.steps == b.steps; }))
+            return false;
         gridState = fx;
     }
     grid.set (fx);
     changes.fetch_add (1, std::memory_order_relaxed);
+    return true;
 }
 
 std::optional<std::string> PluginState::apply (const Command& command)
 {
+    bool gridChanged = false;
     if (const auto* set = std::get_if<cmd::ParamSet> (&command))
     {
         setParam (set->id, set->value);
@@ -112,12 +118,12 @@ std::optional<std::string> PluginState::apply (const Command& command)
     }
     else if (const auto* sent = std::get_if<cmd::StepSetGrid> (&command))
     {
-        setGrid (sent->grid);
+        gridChanged = setGrid (sent->grid);
     }
     else if (const auto* dice = std::get_if<cmd::StepDice> (&command))
     {
         const auto dealt = diceStepFx (dice->seed, dice->density, stepFx(), dice->group);
-        setGrid (dealt);
+        gridChanged = setGrid (dealt);
         for (size_t k = 0; k < (size_t) kStepKinds; ++k)
         {
             const auto kind = (StepKind) k;
@@ -159,6 +165,9 @@ std::optional<std::string> PluginState::apply (const Command& command)
         transport.internalBpm = std::clamp (tempo->bpm, kInternalBpmMin, kInternalBpmMax);
         changes.fetch_add (1, std::memory_order_relaxed);
     }
+    // Only UI edits ask the host to save. A listener can read the complete state, including dice's parameters.
+    if (gridChanged)
+        apvts.processor.updateHostDisplay (juce::AudioProcessor::ChangeDetails{}.withNonParameterStateChanged (true));
     return std::nullopt;
 }
 
